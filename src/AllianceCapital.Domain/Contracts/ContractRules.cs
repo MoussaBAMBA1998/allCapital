@@ -1,0 +1,16 @@
+namespace AllianceCapital.Domain.Contracts;
+
+public static class ContractRules
+{
+    public static DateOnly DueDate(DateOnly deliveryDate, int negotiatedMonths)
+    {
+        if (negotiatedMonths <= 0) throw new ArgumentOutOfRangeException(nameof(negotiatedMonths));
+        return deliveryDate.AddMonths(negotiatedMonths);
+    }
+
+    /// <summary>Authorization and physical-return verification are checked by the caller.</summary>
+    public static bool CanCancel(bool alreadyCancelled, bool hasAnyRecordedPayment,
+        bool delivered, bool physicalReturnVerified, bool administratorAuthorized) =>
+        !alreadyCancelled && !hasAnyRecordedPayment && administratorAuthorized &&
+        (!delivered || physicalReturnVerified);
+}

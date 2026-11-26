@@ -1,0 +1,706 @@
+# 1. PRÉSENTATION GÉNÉRALE DU PROJET
+
+## 1.1. Contexte
+
+Le projet consiste à développer une application de bureau permettant de gérer les ventes de motos avec paiement échelonné.
+
+L'application permettra à la secrétaire de l'établissement d'enregistrer les clients, de gérer les motos disponibles, de créer les contrats de vente, d'enregistrer les versements et de suivre les échéances de remboursement.
+
+Elle devra notamment permettre de connaître à tout moment :
+
+* Les clients ayant acheté une moto.
+* Le montant total de chaque vente.
+* Le montant déjà versé par chaque client.
+* Le montant restant à payer.
+* La date limite de remboursement.
+* Les clients qui sont encore dans les délais.
+* Les clients en retard de paiement.
+* Les clients qu'il faut contacter prochainement.
+
+## 1.2. Objectif général
+
+Mettre en place un outil simple, fiable et facile à utiliser pour assurer le suivi administratif et financier des ventes de motos à paiement échelonné.
+
+## 1.3. Objectifs spécifiques
+
+L'application devra permettre de :
+
+1. Enregistrer et consulter les informations des clients et de leurs témoins.
+2. Gérer le stock des motos et leurs caractéristiques.
+3. Enregistrer les ventes et les conditions négociées avec chaque client.
+4. Enregistrer les versements successifs.
+5. Calculer automatiquement le montant total versé et le reste à payer.
+6. Déterminer automatiquement la date limite de remboursement.
+7. Identifier les clients dans les délais et ceux en retard.
+8. Générer des rappels pour permettre à la secrétaire de contacter les clients avant leurs échéances.
+9. Conserver l'historique des paiements et des relances.
+10. Consulter et imprimer les informations relatives aux clients et aux ventes.
+11. Effectuer des sauvegardes et restaurer les données en cas de besoin.
+
+# 2. ENVIRONNEMENT ET CONDITIONS D'UTILISATION
+
+L'application devra respecter les contraintes suivantes :
+
+* **Type :** application de bureau (Desktop).
+* **Connexion Internet :** aucune connexion Internet nécessaire.
+* **Fonctionnement :** entièrement hors ligne.
+* **Poste de travail :** un seul ordinateur.
+* **Utilisateur principal :** une seule secrétaire.
+* **Stockage :** données enregistrées localement sur l'ordinateur.
+* **Sauvegarde :** possibilité de sauvegarder les données sur une clé USB.
+
+Toutes les fonctionnalités essentielles devront rester opérationnelles sans connexion Internet.
+
+# 3. DESCRIPTION DES FONCTIONNALITÉS
+
+## 3.1. Gestion des clients
+
+L'application devra permettre d'enregistrer, de modifier, de consulter et de rechercher les clients.
+
+### Informations obligatoires du client
+
+* Référence client générée automatiquement et unique.
+* Nom.
+* Prénom.
+* Au moins deux numéros de téléphone.
+* Adresse ou localité.
+
+### Informations obligatoires du témoin
+
+Chaque client devra obligatoirement fournir un témoin.
+
+Les informations suivantes devront être enregistrées :
+
+* Nom du témoin.
+* Prénom du témoin.
+* Au moins deux numéros de téléphone du témoin.
+
+### Fonctionnalités
+
+* Enregistrer un nouveau client.
+* Modifier les informations d'un client.
+* Consulter sa fiche.
+* Rechercher un client par son nom, son numéro de téléphone ou sa référence.
+* Consulter l'ensemble des ventes et des paiements associés à un client.
+* Consulter l'historique des relances effectuées.
+
+Un client pourra être associé à plusieurs contrats si nécessaire.
+
+Les informations d'un client ayant déjà effectué des opérations ne devront pas être supprimées sans vérification des conséquences sur son historique.
+
+## 3.2. Gestion du stock des motos
+
+L'application devra permettre d'enregistrer et de suivre les motos disponibles dans l'établissement.
+
+### Informations à enregistrer
+
+* Identifiant interne généré automatiquement.
+* Marque de la moto.
+* Modèle.
+* Numéro de châssis.
+* Prix de référence.
+* Date d'entrée en stock.
+* Observation éventuelle.
+
+### Règles de gestion
+
+* Le numéro de châssis est obligatoire.
+* Chaque numéro de châssis doit être unique.
+* Une moto déjà vendue ne devra pas pouvoir être affectée à un autre contrat actif.
+* Le prix de référence pourra être différent du prix de vente convenu avec le client.
+
+### Statuts possibles
+
+* Disponible.
+* Réservée.
+* Vendue en attente de remise.
+* Remise au client.
+
+L'application devra permettre de consulter les motos disponibles et de rechercher une moto à partir de sa marque, de son modèle ou de son numéro de châssis.
+
+## 3.3. Gestion des contrats de vente
+
+Un contrat représente l'accord conclu entre l'établissement et un client pour l'achat d'une moto.
+
+### Informations à enregistrer
+
+* Référence du contrat générée automatiquement.
+* Client concerné.
+* Moto concernée.
+* Prix total de vente convenu.
+* Date de conclusion du contrat.
+* Durée de remboursement négociée, exprimée en mois.
+* Conditions particulières éventuelles.
+
+### Durée de remboursement
+
+La durée de remboursement est librement négociée entre l'établissement et le client.
+
+Il n'existe aucune durée fixe imposée à tous les clients.
+
+Exemples :
+
+* Client A : durée de remboursement de 7 mois.
+* Client B : durée de remboursement de 3 mois.
+* Client C : durée de remboursement de 5 mois.
+
+La durée négociée doit être enregistrée individuellement dans chaque contrat.
+
+Aucune durée par défaut ne devra être imposée.
+
+### Règles de gestion
+
+* Chaque contrat doit être associé à un client et à une moto.
+* Le prix total de vente convenu doit être enregistré dans le contrat.
+* Le prix convenu doit être conservé dans le contrat afin que les modifications ultérieures du prix de référence de la moto ne modifient pas une vente déjà conclue.
+* La durée négociée doit être renseignée avant la validation du contrat.
+* La date effective de remise de la moto devra être enregistrée séparément.
+
+## 3.4. Gestion de la remise de la moto
+
+La remise correspond au moment où la moto est effectivement remise au client.
+
+L'application devra permettre d'enregistrer :
+
+* Le contrat concerné.
+* La date effective de remise.
+* Une observation éventuelle.
+
+La date effective de remise constitue le point de départ du délai de remboursement.
+
+### Calcul automatique de la date limite
+
+La date limite de remboursement est calculée comme suit :
+
+**Date limite = Date effective de remise + Durée négociée en mois.**
+
+Exemple :
+
+* Date de remise : 10 janvier 2027.
+* Durée négociée : 7 mois.
+* Date limite : 10 août 2027.
+
+Le calcul doit être effectué automatiquement par le système.
+
+Pour les dates de fin de mois, la convention suivante sera appliquée : si le mois d'arrivée ne possède pas le même jour, le dernier jour de ce mois sera retenu.
+
+Exemple : une remise effectuée le 31 janvier avec une durée d'un mois donnera une échéance au dernier jour de février.
+
+La secrétaire ne devra pas calculer manuellement la date limite.
+
+## 3.5. Gestion des paiements
+
+Ce module constitue une fonctionnalité centrale de l'application.
+
+Il permettra d'enregistrer tous les versements effectués par les clients et de suivre automatiquement leur situation financière.
+
+### Informations à enregistrer pour chaque paiement
+
+* Référence du paiement générée automatiquement.
+* Contrat concerné.
+* Client concerné.
+* Montant reçu.
+* Date du paiement.
+* Mode de paiement.
+* Référence éventuelle de la transaction.
+* Observation éventuelle.
+
+### Fonctionnement
+
+À chaque versement, la secrétaire devra simplement sélectionner le contrat concerné et renseigner le montant reçu ainsi que les informations nécessaires.
+
+Le système devra automatiquement :
+
+1. Enregistrer le versement.
+2. Mettre à jour le montant total versé.
+3. Recalculer le reste à payer.
+4. Actualiser le statut financier du contrat.
+5. Mettre à jour les rappels si le contrat est entièrement soldé.
+
+### Calcul automatique du reste à payer
+
+Le reste à payer ne devra jamais être saisi manuellement par la secrétaire.
+
+Il sera calculé exclusivement par le système à partir du prix total de vente et de la somme des versements valides.
+
+**Formule :**
+
+Reste à payer = Prix total de vente − Total des versements valides.
+
+**Exemple :**
+
+Prix total de la moto : 1 000 000 FCFA.
+
+| Versement | Montant versé |    Total versé | Reste à payer |
+| --------- | ------------: | -------------: | ------------: |
+| 1         |  200 000 FCFA |   200 000 FCFA |  800 000 FCFA |
+| 2         |  150 000 FCFA |   350 000 FCFA |  650 000 FCFA |
+| 3         |  200 000 FCFA |   550 000 FCFA |  450 000 FCFA |
+| 4         |  250 000 FCFA |   800 000 FCFA |  200 000 FCFA |
+| 5         |  200 000 FCFA | 1 000 000 FCFA |        0 FCFA |
+
+À chaque nouveau versement, les montants devront être actualisés automatiquement.
+
+### Historique des paiements
+
+L'application devra conserver l'historique de tous les versements.
+
+Il devra être possible de consulter :
+
+* La date de chaque versement.
+* Le montant reçu.
+* Le mode de paiement.
+* La référence éventuelle.
+* Le total versé depuis le début du contrat.
+
+Un paiement déjà enregistré ne devra pas être supprimé silencieusement. Toute correction ou annulation devra conserver une trace de l'opération.
+
+### Statut financier
+
+Le contrat devra pouvoir présenter les situations suivantes :
+
+* En attente de paiement.
+* Paiement en cours.
+* Entièrement payé / Soldé.
+
+Lorsque le reste à payer atteint zéro, le contrat est automatiquement considéré comme entièrement payé.
+
+## 3.6. Fiche de suivi du client
+
+L'application devra proposer une fiche de suivi synthétique pour chaque client.
+
+Cette fiche devra permettre à la secrétaire de retrouver rapidement les informations essentielles sans devoir consulter plusieurs écrans.
+
+### Informations obligatoires à afficher
+
+**A. Informations du client**
+
+* Référence du client.
+* Nom et prénom du client.
+* Au moins deux numéros de téléphone.
+
+**B. Informations du témoin**
+
+* Nom et prénom du témoin.
+* Au moins deux numéros de téléphone.
+
+**C. Informations sur la moto**
+
+* Marque de la moto.
+* Modèle.
+* Numéro de châssis.
+
+**D. Informations financières**
+
+* Prix total de vente convenu.
+* Montant total déjà versé.
+* Montant restant à payer.
+
+**E. Informations sur le remboursement**
+
+* Durée de remboursement négociée.
+* Date effective de remise de la moto.
+* Date limite de remboursement.
+* Situation actuelle : dans les délais, en retard ou entièrement payé.
+
+La fiche devra également permettre de consulter l'historique des versements et des relances.
+
+## 3.7. Gestion des échéances et des rappels
+
+Cette fonctionnalité est l'une des plus importantes de l'application.
+
+L'objectif est de permettre à la secrétaire de savoir quels clients doivent être contactés, à quelle date et lesquels sont déjà en retard.
+
+Les rappels seront calculés individuellement pour chaque contrat à partir de sa date limite de remboursement.
+
+### Calendrier des rappels
+
+Le système devra générer les rappels suivants :
+
+| Moment                     | Action attendue                                                           |
+| -------------------------- | ------------------------------------------------------------------------- |
+| J-15                       | Premier rappel préventif : contacter le client 15 jours avant l'échéance. |
+| J-7                        | Deuxième rappel préventif : contacter le client 7 jours avant l'échéance. |
+| J-2                        | Dernier rappel préventif : contacter le client 2 jours avant l'échéance.  |
+| Jour J                     | Vérifier le paiement à la date limite.                                    |
+| J+1                        | Signaler le retard si le client présente encore un solde à payer.         |
+| Tous les 7 jours après J+1 | Générer une nouvelle relance tant que le client n'a pas soldé sa dette.   |
+
+### Fonctionnement hors ligne
+
+L'application étant entièrement hors ligne, aucun SMS ou appel téléphonique ne sera envoyé automatiquement.
+
+Le logiciel devra simplement afficher à la secrétaire les clients à contacter.
+
+À chaque ouverture de l'application, le système devra recalculer les rappels en fonction des dates limites et des soldes actuels.
+
+Si l'ordinateur est éteint à la date prévue d'un rappel, celui-ci devra rester visible à la prochaine ouverture lorsqu'il est toujours pertinent.
+
+Les rappels devenus inutiles devront être supprimés de la liste des rappels en attente.
+
+Exemple : si un client règle entièrement sa dette avant la date limite, les rappels préventifs qui lui étaient destinés ne devront plus apparaître.
+
+### Tableau des rappels
+
+L'application devra proposer un écran dédié présentant notamment :
+
+* Les clients à contacter dans les 15 prochains jours.
+* Les clients à contacter dans les 7 prochains jours.
+* Les clients à contacter dans les 2 prochains jours.
+* Les clients dont l'échéance est aujourd'hui.
+* Les clients en retard.
+* Les clients dont le solde est entièrement réglé.
+
+Les rappels devront être facilement identifiables selon leur urgence.
+
+### Historique des relances
+
+Il faut distinguer deux notions :
+
+* **Rappel généré :** notification produite automatiquement par le logiciel.
+* **Relance effectuée :** action réellement réalisée par la secrétaire pour contacter le client.
+
+Après avoir contacté un client, la secrétaire devra pouvoir enregistrer :
+
+* Le client concerné.
+* La date de la relance.
+* Le moyen de contact utilisé.
+* Le résultat de la relance.
+* Une éventuelle date promise pour le paiement.
+* Un commentaire.
+
+Une promesse de paiement ne devra jamais être considérée comme un paiement réel.
+
+Seul l'enregistrement effectif d'un versement devra modifier le solde du client.
+
+## 3.8. Suivi des documents administratifs
+
+L'application devra permettre de suivre les documents administratifs associés à chaque client et à sa moto.
+
+Les documents à suivre devront pouvoir être configurés selon les besoins de l'établissement.
+
+Pour chaque document, la secrétaire pourra indiquer :
+
+* Le nom du document.
+* Son statut : remis ou non remis.
+* La date de remise éventuelle.
+* Une observation.
+
+Le suivi documentaire devra être indépendant du suivi financier.
+
+Un client pourra donc être entièrement payé tout en ayant encore des documents à récupérer ou à remettre.
+
+## 3.9. Gestion financière simplifiée
+
+L'application devra fournir une vue synthétique des opérations financières liées à l'activité.
+
+Elle devra notamment permettre de consulter :
+
+* Le montant total des ventes.
+* Le montant total des versements enregistrés.
+* Le montant total restant à encaisser.
+* Les contrats entièrement soldés.
+* Les contrats présentant encore un solde.
+
+Un suivi simple des dépenses de l'établissement pourra également être proposé, avec les informations suivantes :
+
+* Date de la dépense.
+* Motif.
+* Montant.
+* Observation éventuelle.
+
+Cette fonctionnalité ne constitue pas un logiciel de comptabilité générale. Elle vise uniquement à faciliter le suivi financier courant.
+
+## 3.10. Tableau de bord
+
+Au démarrage, l'application devra présenter un tableau de bord synthétique.
+
+Les indicateurs principaux seront :
+
+* Nombre total de clients.
+* Nombre de motos disponibles.
+* Nombre de motos vendues.
+* Nombre de contrats actifs.
+* Nombre de contrats entièrement soldés.
+* Total des versements reçus.
+* Total des sommes restant à encaisser.
+* Nombre de clients dans les délais.
+* Nombre de clients en retard.
+* Nombre de rappels à effectuer.
+
+Le tableau de bord devra également mettre en évidence les échéances proches et les retards de paiement.
+
+## 3.11. Reçus, impressions et rapports
+
+L'application devra permettre de produire des documents imprimables.
+
+Les éléments concernés sont notamment :
+
+* Fiche de suivi d'un client.
+* Historique des paiements d'un client.
+* Reçu après enregistrement d'un paiement.
+* Informations d'un contrat.
+* Liste des clients en retard.
+* Liste des échéances à venir.
+* État du stock des motos.
+* Rapport synthétique des versements.
+
+Les données devront pouvoir être exportées dans des formats adaptés, notamment PDF et Excel, lorsque cela est pertinent.
+
+# 4. RÈGLES DE GESTION
+
+Les règles suivantes constituent les principes fondamentaux de fonctionnement de l'application.
+
+| Référence | Règle                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| RG01      | Chaque client doit obligatoirement avoir un témoin.                                               |
+| RG02      | Le client doit fournir au moins deux numéros de téléphone.                                        |
+| RG03      | Le témoin doit fournir au moins deux numéros de téléphone.                                        |
+| RG04      | Chaque client possède une référence unique générée automatiquement.                               |
+| RG05      | Le numéro de châssis d'une moto est obligatoire et unique.                                        |
+| RG06      | Une moto ne peut pas être affectée à plusieurs ventes actives simultanément.                      |
+| RG07      | Chaque contrat doit être associé à un client et à une moto.                                       |
+| RG08      | Le prix total de vente convenu doit être conservé dans le contrat.                                |
+| RG09      | La durée de remboursement est librement négociée et enregistrée en mois pour chaque contrat.      |
+| RG10      | La date limite est calculée à partir de la date effective de remise et de la durée négociée.      |
+| RG11      | Le montant total versé est calculé automatiquement à partir des paiements valides.                |
+| RG12      | Le reste à payer est calculé automatiquement : prix total − total versé.                          |
+| RG13      | La secrétaire ne doit jamais saisir manuellement le reste à payer.                                |
+| RG14      | Chaque nouveau versement entraîne une actualisation automatique du solde.                         |
+| RG15      | Un contrat dont le solde est nul est considéré comme entièrement payé.                            |
+| RG16      | Les rappels sont calculés individuellement pour chaque contrat.                                   |
+| RG17      | Les rappels suivent le calendrier J-15, J-7, J-2, J, J+1, puis tous les 7 jours après l'échéance. |
+| RG18      | Un client entièrement soldé ne doit plus recevoir de rappels de paiement.                         |
+| RG19      | Une promesse de paiement ne modifie jamais le solde du client.                                    |
+| RG20      | Les rappels générés et les relances réellement effectuées doivent être distingués.                |
+| RG21      | Les opérations financières doivent conserver un historique.                                       |
+| RG22      | Le suivi des documents administratifs est indépendant du suivi financier.                         |
+| RG23      | L'application doit fonctionner sans connexion Internet.                                           |
+| RG24      | Les données doivent pouvoir être sauvegardées et restaurées.                                      |
+
+# 5. FONCTIONNALITÉS EXCLUES DE LA V1
+
+Afin de conserver une première version simple, fiable et rapide à développer, les fonctionnalités suivantes ne feront pas partie de la V1 :
+
+### 5.1. Seuil obligatoire de 60 %
+
+Aucune règle imposant au client de verser 60 % du prix de la moto avant sa remise ne sera appliquée dans cette version.
+
+### 5.2. Pénalités de retard
+
+Aucune pénalité financière automatique ne sera calculée ou appliquée en cas de retard.
+
+La V1 se limitera à signaler les retards et à faciliter les relances.
+
+### 5.3. Gestion comptable avancée
+
+La V1 ne devra pas intégrer un système complet de comptabilité générale.
+
+Ces fonctionnalités pourront être étudiées dans les versions ultérieures.
+
+# 6. SAUVEGARDE ET RESTAURATION DES DONNÉES
+
+La fiabilité des données est essentielle, car l'application fonctionnera sur un seul ordinateur et sans connexion Internet.
+
+L'application devra donc proposer :
+
+* Une sauvegarde manuelle des données.
+* Une possibilité de sauvegarde sur une clé USB.
+* Une possibilité de restauration à partir d'une sauvegarde.
+* Une vérification de l'intégrité des données lors de la restauration.
+* Une protection contre la perte accidentelle des données.
+
+Une sauvegarde régulière devra être recommandée à la secrétaire.
+
+La restauration devra permettre de retrouver les informations des clients, les motos, les contrats, les paiements, les relances et les autres données enregistrées.
+
+# 7. EXIGENCES NON FONCTIONNELLES
+
+## 7.1. Simplicité d'utilisation
+
+L'application devra être adaptée à une utilisatrice qui n'a pas nécessairement de connaissances informatiques avancées.
+
+Les écrans devront être clairs, les formulaires simples et les actions principales facilement accessibles.
+
+## 7.2. Fiabilité
+
+Les calculs financiers et les dates d'échéance devront être exacts.
+
+Le système devra éviter les doublons et les incohérences entre les clients, les motos, les contrats et les paiements.
+
+## 7.3. Performance
+
+Les opérations courantes devront être exécutées rapidement, notamment :
+
+* L'ouverture des fiches clients.
+* La recherche d'un client.
+* L'enregistrement d'un paiement.
+* Le calcul du reste à payer.
+* L'affichage des rappels.
+
+## 7.4. Sécurité et intégrité
+
+L'application devra limiter les risques de modification accidentelle des données.
+
+Les opérations importantes devront être tracées.
+
+Les données financières ne devront pas être supprimées ou modifiées sans conserver une trace de l'opération.
+
+## 7.5. Maintenabilité
+
+Le code devra être organisé de manière claire et modulaire afin de faciliter les corrections, les évolutions et l'ajout de nouvelles fonctionnalités.
+
+# 8. ARCHITECTURE TECHNIQUE ENVISAGÉE
+
+Compte tenu du fonctionnement hors ligne, du nombre limité d'utilisateurs et de l'utilisation sur un seul ordinateur, une architecture simple est privilégiée.
+
+### 8.1. Type d'architecture
+
+Application de bureau avec séparation des responsabilités en plusieurs couches :
+
+1. **Couche présentation :** interface graphique et interactions avec la secrétaire.
+2. **Couche métier :** règles de gestion, calculs financiers, échéances et rappels.
+3. **Couche accès aux données :** opérations de lecture et d'écriture dans la base.
+4. **Couche stockage :** base de données locale.
+
+### 8.2. Base de données
+
+SQLite est envisagée comme solution de stockage local.
+
+Elle est adaptée à une application monoposte fonctionnant hors ligne et ne nécessite pas l'installation d'un serveur de base de données.
+
+Les opérations financières devront être enregistrées de manière cohérente, en utilisant des transactions lorsque plusieurs modifications doivent être effectuées ensemble.
+
+### 8.3. Principales entités de données
+
+La base de données devra notamment gérer les entités suivantes :
+
+* Client.
+* Témoin.
+* Moto.
+* Contrat.
+* Paiement.
+* Remise.
+* Document client.
+* Relance.
+* Dépense.
+* Paramètres.
+* Sauvegarde.
+
+Les relations entre ces entités devront garantir la cohérence des informations.
+
+# 9. PRINCIPAUX SCÉNARIOS D'UTILISATION
+
+## Scénario 1 : Enregistrement d'un nouveau client
+
+1. La secrétaire ouvre le module Clients.
+2. Elle renseigne le nom, le prénom et les contacts du client.
+3. Elle renseigne les informations obligatoires du témoin.
+4. Elle enregistre le client.
+5. Le système génère automatiquement une référence unique.
+
+## Scénario 2 : Enregistrement d'une nouvelle moto
+
+1. La secrétaire ouvre le module Stock.
+2. Elle renseigne la marque et le modèle.
+3. Elle saisit le numéro de châssis.
+4. Elle renseigne le prix de référence et les autres informations.
+5. Le système vérifie l'unicité du numéro de châssis.
+6. La moto est enregistrée avec le statut Disponible.
+
+## Scénario 3 : Création d'un contrat
+
+1. La secrétaire sélectionne un client.
+2. Elle sélectionne une moto disponible.
+3. Elle saisit le prix total de vente convenu.
+4. Elle renseigne la durée de remboursement négociée en mois.
+5. Elle valide le contrat.
+6. Le système crée une référence de contrat.
+
+## Scénario 4 : Remise de la moto
+
+1. La secrétaire ouvre le contrat concerné.
+2. Elle enregistre la date effective de remise.
+3. Le système calcule automatiquement la date limite de remboursement.
+4. La moto passe au statut Remise au client.
+5. Le système commence à calculer les rappels selon l'échéance individuelle.
+
+## Scénario 5 : Enregistrement d'un versement
+
+1. La secrétaire sélectionne le contrat du client.
+2. Elle saisit le montant reçu.
+3. Elle renseigne la date et le mode de paiement.
+4. Elle valide l'opération.
+5. Le système enregistre le paiement.
+6. Le total versé est actualisé automatiquement.
+7. Le reste à payer est recalculé automatiquement.
+8. Le statut du contrat est actualisé.
+
+## Scénario 6 : Gestion d'un rappel
+
+1. La secrétaire ouvre le tableau des rappels.
+2. Elle consulte les clients à contacter.
+3. Elle sélectionne un client.
+4. Elle consulte ses coordonnées et sa situation financière.
+5. Elle contacte le client.
+6. Elle enregistre la relance et son résultat.
+7. Le système conserve l'historique de cette action.
+
+## Scénario 7 : Détection d'un retard
+
+1. La date limite de remboursement d'un contrat est dépassée.
+2. Le système vérifie le reste à payer.
+3. Si le solde est supérieur à zéro, le contrat est signalé comme En retard.
+4. Le client apparaît dans la liste des retards.
+5. Le système génère les rappels périodiques prévus.
+6. Lorsque le client règle entièrement sa dette, son contrat passe à Entièrement payé et les rappels de paiement cessent.
+
+# 10. CRITÈRES DE VALIDATION ET DE RECETTE
+
+L'application sera considérée comme conforme si les points suivants sont vérifiés :
+
+1. Il est impossible d'enregistrer un client sans témoin.
+2. Le système exige au moins deux contacts pour le client et au moins deux pour le témoin.
+3. Le système génère une référence client unique.
+4. Il est impossible d'enregistrer deux motos avec le même numéro de châssis.
+5. Une moto déjà affectée à une vente active ne peut pas être vendue une seconde fois.
+6. Il est possible de créer un contrat avec une durée de remboursement propre au client.
+7. La date limite est calculée automatiquement à partir de la date effective de remise.
+8. Le système calcule correctement le total des versements et le reste à payer.
+9. Chaque nouveau paiement actualise automatiquement la situation financière.
+10. La fiche de suivi présente toutes les informations obligatoires du client, du témoin, de la moto et du contrat.
+11. Les rappels J-15, J-7, J-2, J, J+1 et les relances périodiques sont correctement générés.
+12. Les clients en retard sont facilement identifiables.
+13. Les paiements complets entraînent la suppression des rappels de paiement devenus inutiles.
+14. Les relances effectuées sont enregistrées dans un historique.
+15. Les documents administratifs peuvent être suivis indépendamment du paiement.
+16. Les données restent accessibles sans connexion Internet.
+17. Les sauvegardes et restaurations fonctionnent correctement.
+18. Les opérations financières conservent un historique fiable.
+
+# 11. LIVRABLES ATTENDUS
+
+À la fin du développement, les éléments suivants devront être fournis :
+
+* Application de bureau fonctionnelle.
+* Base de données locale.
+* Interface utilisateur simple et intuitive.
+* Gestion des clients et des témoins.
+* Gestion du stock des motos.
+* Gestion des contrats et des remises.
+* Gestion des paiements et calcul automatique des soldes.
+* Fiches de suivi des clients.
+* Tableau de bord et gestion des rappels.
+* Historique des relances.
+* Gestion des documents administratifs.
+* Rapports et documents imprimables.
+* Système de sauvegarde et de restauration.
+* Guide d'utilisation destiné à la secrétaire.
+
+# 12. CONCLUSION
+
+La V1 de cette application doit avant tout répondre à un besoin opérationnel : faciliter la gestion des ventes de motos à paiement échelonné et assurer un suivi rigoureux des clients.
+
+La priorité est donnée à la fiabilité des informations, à l'automatisation des calculs financiers, au suivi individuel des échéances et à la gestion des rappels.
+
+L'application devra rester simple à utiliser, entièrement fonctionnelle hors ligne et suffisamment bien structurée pour permettre l'ajout de nouvelles fonctionnalités dans les versions futures.

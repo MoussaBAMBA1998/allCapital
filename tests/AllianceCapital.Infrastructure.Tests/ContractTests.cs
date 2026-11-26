@@ -1,0 +1,126 @@
+using AllianceCapital.Application.Clients;
+using AllianceCapital.Application.Contracts;
+using AllianceCapital.Application.Dashboard;
+using AllianceCapital.Application.Payments;
+using AllianceCapital.Application.Security;
+using AllianceCapital.Application.Stock;
+using AllianceCapital.Infrastructure.Clients;
+using AllianceCapital.Infrastructure.Contracts;
+using AllianceCapital.Infrastructure.Payments;
+using AllianceCapital.Infrastructure.Persistence;
+using AllianceCapital.Infrastructure.Security;
+using AllianceCapital.Infrastructure.Stock;
+using Microsoft.Data.Sqlite;
+
+namespace AllianceCapital.Infrastructure.Tests;
+
+public sealed class ContractTests : IDisposable
+{
+    private readonly string _dir=Path.Combine(Path.GetTempPath(),"ac-contract-"+Guid.NewGuid());
+    private readonly Database _db; private readonly ClientService _clients; private readonly ContractService _contracts; private readonly MotorcycleService _motorcycles; private readonly PaymentService _payments;
+    private readonly string _admin,_standard; private readonly long _client,_bike;
+    public ContractTests()
+    {
+        Directory.CreateDirectory(_dir); _db=new Database(Path.Combine(_dir,"db"));_db.Initialize(); var accounts=new AccountService(_db);
+        accounts.Initialize("Administrator-password-1","Secretary-password-2");var sessions=new SessionService(accounts);
+        _admin=sessions.Login("admin","Administrator-password-1")!;_standard=sessions.Login("standard","Secretary-password-2")!;
+        _clients=new ClientService(new SqliteClientRepository(_db),sessions);_motorcycles=new MotorcycleService(new SqliteMotorcycleRepository(_db),sessions);
+        _contracts=new ContractService(new SqliteContractRepository(_db),sessions);_payments=new PaymentService(new SqlitePaymentRepository(_db),sessions);
+        _client=_clients.Create(_standard,new("A","B","70000001","70000002","Ouaga","C","D","70000003","70000004")).Id;
+        _bike=_motorcycles.Create(_admin,new("Honda","CG","ABC",2000,new DateOnly(2027,1,1),null)).Id;
+    }
+    public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(_dir,true);}
+    private ContractRecord Create()=>_contracts.Create(_standard,new(_client,_bike,1000,new DateOnly(2027,1,1),1,"conditions"));
+    private string Status()=>Assert.Single(_motorcycles.Search(_admin,"")).Status;
+    [Fact]
+    public void DashboardUsesPersistedDataAndExcludesCancelledContracts()
+    {
+        var dashboard=new DashboardService(_clients,_motorcycles,_contracts);
+        var initial=dashboard.GetSummary(_standard);Assert.Equal(1,initial.Clients);Assert.Equal(1,initial.AvailableMotorcycles);Assert.Equal(0,initial.RemainingAmount);
+        var c=Create();var active=dashboard.GetSummary(_admin);Assert.Equal(1,active.ActiveContracts);Assert.Equal(1000,active.RemainingAmount);
+        _contracts.Cancel(_admin,c.Id,false,"motif");var cancelled=dashboard.GetSummary(_admin);Assert.Equal(0,cancelled.ActiveContracts);Assert.Equal(0,cancelled.RemainingAmount);
+        Assert.Throws<UnauthorizedAccessException>(()=>dashboard.GetSummary("fake"));
+    }
+    [Fact]
+    public void CreationRequiresValidClientAndAvailableMotorcycleAndPreservesAgreedPrice()
+    {
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Create(_standard,new(999,_bike,1000,new DateOnly(2027,1,1),1,null)));
+        Assert.Equal("Available",Status());
+        Assert.Throws<ArgumentException>(()=>_contracts.Create(_standard,new(_client,_bike,1000,new DateOnly(2027,1,1),0,null)));
+        var c=Create(); Assert.Equal("SoldAwaitingDelivery",Status());
+        Assert.Throws<InvalidOperationException>(()=>Create());
+        _motorcycles.Update(_admin,_bike,new("Honda","CG","ABC",3000,new DateOnly(2027,1,1),null));
+        Assert.Equal(1000,Assert.Single(_contracts.Search(_admin,c.Reference)).Price);
+    }
+    [Fact]
+    public void InvalidDateAndDurationCannotChangeStockOrCreateContract()
+    {
+        Assert.Throws<ArgumentException>(()=>_contracts.Create(_standard,new(_client,_bike,1000,DateOnly.MaxValue,1,null)));
+        Assert.Throws<ArgumentException>(()=>_contracts.Create(_standard,new(_client,_bike,1000,new DateOnly(2027,1,1),1201,null)));
+        Assert.Equal("Available",Status());Assert.Empty(_contracts.Search(_admin,""));
+        var c=Create();Assert.Throws<ArgumentException>(()=>_contracts.Deliver(_standard,c.Id,new DateOnly(2026,12,31),null));
+        Assert.Null(Assert.Single(_contracts.Search(_standard,"")).DeliveryDate);Assert.Equal("SoldAwaitingDelivery",Status());
+    }
+    [Fact]
+    public void DeliveryStartsDueDateAndPaidStatusIsDerived()
+    {
+        var c=Create(); Assert.Null(c.DueDate);
+        _contracts.Deliver(_admin,c.Id,new DateOnly(2027,1,31),null);
+        Assert.Equal("Delivered",Status());
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Deliver(_standard,c.Id,new DateOnly(2027,2,1),null));
+        var delivered=Assert.Single(_contracts.Search(_standard,""));Assert.Equal(new DateOnly(2027,2,28),delivered.DueDate);
+        _payments.Record(_admin,new("op1",c.Id,1000,new DateOnly(2027,2,1),"Espèces",null,null));
+        Assert.Equal("Soldé",Assert.Single(_contracts.Search(_admin,"")).Status);
+    }
+    [Fact]
+    public void CancellationRequiresAdminVerifiedReturnAndCannotRepeat()
+    {
+        var c=Create();_contracts.Deliver(_standard,c.Id,new DateOnly(2027,1,2),null);
+        Assert.Throws<UnauthorizedAccessException>(()=>_contracts.Cancel(_standard,c.Id,true,"motif"));
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Cancel(_admin,c.Id,false,"motif"));
+        Assert.Equal("Delivered",Status());
+        _contracts.Cancel(_admin,c.Id,true,"retour vérifié");Assert.Equal("Available",Status());
+        Assert.Equal("Annulé",Assert.Single(_contracts.Search(_admin,"")).Status);
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Cancel(_admin,c.Id,true,"répétition"));
+        Assert.Equal("Available",Status());
+        using var db=_db.Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT count(*) FROM audit_events WHERE action='ContractCancelled'";Assert.Equal(1L,(long)cmd.ExecuteScalar()!);
+        var next=Create();Assert.NotEqual(c.Id,next.Id);
+    }
+    [Fact]
+    public void RecordedPaymentBlocksCancellationAndPreservesStock()
+    {
+        var c=Create();_payments.Record(_standard,new("op",c.Id,1,new DateOnly(2027,1,1),"Espèces",null,null));
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Cancel(_admin,c.Id,false,"motif"));
+        Assert.Equal("SoldAwaitingDelivery",Status());Assert.Equal("Actif",Assert.Single(_contracts.Search(_admin,"")).Status);
+    }
+    [Fact]
+    public void FailedCreationRollsBackStockAssignment()
+    {
+        using(var db=_db.Open()){using var cmd=db.CreateCommand();cmd.CommandText="CREATE TRIGGER fail_create BEFORE INSERT ON audit_events WHEN NEW.action='ContractCreated' BEGIN SELECT RAISE(ABORT,'fail'); END";cmd.ExecuteNonQuery();}
+        Assert.Throws<SqliteException>(()=>Create());
+        Assert.Equal("Available",Status()); Assert.Empty(_contracts.Search(_admin,""));
+    }
+    [Fact]
+    public async Task ConcurrentAssignmentsCannotSellSameMotorcycleTwice()
+    {
+        using var gate=new ManualResetEventSlim(false);
+        async Task<bool> Run()=>await Task.Run(()=>{gate.Wait();try{Create();return true;}catch(InvalidOperationException){return false;}});
+        var first=Run();var second=Run();gate.Set();var results=await Task.WhenAll(first,second);
+        Assert.Equal(1,results.Count(x=>x));Assert.Single(_contracts.Search(_admin,""));Assert.Equal("SoldAwaitingDelivery",Status());
+    }
+    [Fact]
+    public void ReversedPaymentStillBlocksCancellation()
+    {
+        var c=Create();_payments.Record(_standard,new("rev-op",c.Id,1,new DateOnly(2027,1,1),"Espèces",null,null));
+        using(var db=_db.Open()){using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO payment_reversals(payment_id,approved_by,reason,created_at) SELECT id,created_by,'test','2027-01-01' FROM payments";cmd.ExecuteNonQuery();}
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Cancel(_admin,c.Id,false,"motif"));
+        Assert.Equal("SoldAwaitingDelivery",Status());
+    }
+    [Fact]
+    public void AuditFailureRollsBackCancellationAndStock()
+    {
+        var c=Create();using(var db=_db.Open()){using var cmd=db.CreateCommand();cmd.CommandText="CREATE TRIGGER fail_cancel BEFORE INSERT ON audit_events WHEN NEW.action='ContractCancelled' BEGIN SELECT RAISE(ABORT,'fail'); END";cmd.ExecuteNonQuery();}
+        Assert.Throws<SqliteException>(()=>_contracts.Cancel(_admin,c.Id,false,"motif"));
+        Assert.Equal("SoldAwaitingDelivery",Status());Assert.Equal("Actif",Assert.Single(_contracts.Search(_admin,"")).Status);
+    }
+}

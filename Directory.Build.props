@@ -1,0 +1,7 @@
+<Project>
+  <!-- Optional disposable scratch for build outputs. Normal Windows builds are unchanged. -->
+  <PropertyGroup Condition="'$(ALLIANCE_SCRATCH)' != ''">
+    <BaseIntermediateOutputPath>$(ALLIANCE_SCRATCH)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(ALLIANCE_SCRATCH)/bin/$(MSBuildProjectName)/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

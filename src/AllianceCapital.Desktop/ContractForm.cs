@@ -1,0 +1,138 @@
+using AllianceCapital.Desktop.Theme;
+using AllianceCapital.Application.Clients;
+using AllianceCapital.Application.Contracts;
+using AllianceCapital.Application.Approvals;
+using AllianceCapital.Application.Stock;
+using AllianceCapital.Application.Payments;
+
+namespace AllianceCapital.Desktop;
+
+internal sealed class ContractForm : StyledForm
+{
+    private readonly ContractService _service; private readonly ClientService _clients;private readonly MotorcycleService _bikes;private readonly string _token;private readonly PaymentService _payments;private readonly ApprovalService _approvals;
+    private readonly TextBox _search=new(){Width=200};
+    private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,AllowUserToAddRows=false,BackgroundColor=Color.White,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.DisplayedCells};
+    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,string token)
+    {
+        _service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
+        var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var deliver=new Button{Text="Remise",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};var correction=new Button{Text="Corriger remise",AutoSize=true};
+        bar.Controls.AddRange([_search,find,create,deliver,cancel,payment,correction]);Controls.Add(_grid);Controls.Add(bar);
+        find.Click+=(_,_)=>RefreshList();create.Click+=(_,_)=>CreateContract();deliver.Click+=(_,_)=>Deliver();cancel.Click+=(_,_)=>Cancel();payment.Click+=(_,_)=>Payments();correction.Click+=(_,_)=>RequestDeliveryCorrection();Shown+=(_,_)=>RefreshList();
+    }
+    private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Select(c=>new Row(c)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les contrats.");}}
+    private ContractRecord? Selected()=> (_grid.CurrentRow?.DataBoundItem as Row)?.Record;
+    private void CreateContract()
+    {
+        try
+        {
+            var customers=_clients.Search(_token,"");var bikes=_bikes.Search(_token,"").Where(x=>x.Status=="Available").ToList();
+            if(customers.Count==0||bikes.Count==0){MessageBox.Show("Un client et une moto disponible sont nécessaires.");return;}
+            using var editor=new ContractEditor(customers,bikes);
+            while(editor.ShowDialog(this)==DialogResult.OK)
+            {
+                try{_service.Create(_token,editor.Value);RefreshList();return;}
+                catch(ArgumentException e){MessageBox.Show(e.Message);}
+                catch(InvalidOperationException e){MessageBox.Show(e.Message);return;}
+            }
+        }
+        catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de créer le contrat.");}
+    }
+    private void Payments()
+    {
+        var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
+        try{using var window=new PaymentForm(_payments,_approvals,_token,c);window.ShowDialog(this);RefreshList();}
+        catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les paiements.");}
+    }
+    private void RequestDeliveryCorrection()
+    {
+        var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
+        if(c.DeliveryDate is null){MessageBox.Show("Aucune remise enregistrée.");return;}
+        using var editor=new DeliveryCorrectionEditor(c.DeliveryDate.Value,c.DeliveryNotes,c.ContractDate,c.Months);if(editor.ShowDialog(this)!=DialogResult.OK)return;
+        try{_approvals.RequestDelivery(_token,new(c.Id,editor.Date,editor.Notes,editor.Reason));MessageBox.Show("Demande transmise à l'administrateur.");}
+        catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Demande non enregistrée. Vérifiez qu'aucune demande n'est déjà en attente.");}
+    }
+    private void Deliver()
+    {
+        var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
+        using var editor=new DeliveryEditor(c.ContractDate,c.Months);if(editor.ShowDialog(this)!=DialogResult.OK)return;
+        try{_service.Deliver(_token,c.Id,editor.Date,editor.Notes);RefreshList();}
+        catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}
+        catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible d'enregistrer la remise.");}
+    }
+    private void Cancel()
+    {
+        var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
+        using var editor=new CancellationEditor(c.DeliveryDate is not null);if(editor.ShowDialog(this)!=DialogResult.OK)return;
+        if(MessageBox.Show($"Annuler le contrat {c.Reference} ? Cette action sera conservée dans l'historique.","Confirmer",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        try{_service.Cancel(_token,c.Id,editor.ReturnVerified,editor.Reason);RefreshList();}
+        catch(UnauthorizedAccessException){MessageBox.Show("Seul l'administrateur peut annuler un contrat.");}
+        catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(Exception){MessageBox.Show("Annulation impossible.");}
+    }
+    private sealed class Row(ContractRecord r)
+    {
+        [System.ComponentModel.Browsable(false)]public ContractRecord Record{get;}=r;
+        public string Référence=>Record.Reference;public string Client=>Record.ClientName;public string Moto=>Record.MotorcycleName;
+        public long Prix=>Record.Price;public long Versé=>Record.Paid;public long Reste=>Record.Remaining;public int Mois=>Record.Months;
+        public string Remise=>Record.DeliveryDate?.ToString("dd/MM/yyyy")??"—";public string Échéance=>Record.DueDate?.ToString("dd/MM/yyyy")??"—";public string Statut=>Record.Status;
+    }
+}
+internal sealed class ContractEditor : StyledForm
+{
+    private readonly ComboBox _client=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=400};private readonly ComboBox _bike=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=400};
+    private readonly TextBox _price=new(),_months=new(),_terms=new();private readonly DateTimePicker _date=new(){Format=DateTimePickerFormat.Short};
+    private sealed record Option(long Id,string Label){public override string ToString()=>Label;}
+    public ContractInput Value=>new(((Option)_client.SelectedItem!).Id,((Option)_bike.SelectedItem!).Id,long.Parse(_price.Text),DateOnly.FromDateTime(_date.Value),int.Parse(_months.Text),_terms.Text);
+    public ContractEditor(IReadOnlyList<ClientRecord> clients,IReadOnlyList<MotorcycleRecord> bikes)
+    {
+        Text="Nouveau contrat";Size=new(520,570);StartPosition=FormStartPosition.CenterParent;
+        var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(24)};Controls.Add(panel);
+        void Field(string label,Control control){panel.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new(0,8,0,3)});panel.Controls.Add(control);}
+        _client.Dock=DockStyle.Top;
+        var customerSearch=new TextBox{PlaceholderText="Nom ou référence client"};
+        void FilterCustomers()
+        {
+            var selected=(_client.SelectedItem as Option)?.Id;var query=customerSearch.Text.Trim();
+            _client.BeginUpdate();try
+            {
+                _client.Items.Clear();
+                foreach(var c in clients.Where(c => query.Length==0 || c.DisplayName.Contains(query,StringComparison.CurrentCultureIgnoreCase) ||
+                    c.Reference.Contains(query,StringComparison.OrdinalIgnoreCase) ||
+                    $"{c.Details.LastName} {c.Details.FirstName}".Contains(query,StringComparison.CurrentCultureIgnoreCase)))
+                    _client.Items.Add(new Option(c.Id,c.DisplayName));
+                if(selected is not null)for(int i=0;i<_client.Items.Count;i++)if(_client.Items[i] is Option option && option.Id==selected){_client.SelectedIndex=i;break;}
+            }
+            finally{_client.EndUpdate();}
+        }
+        customerSearch.TextChanged+=(_,_)=>FilterCustomers();FilterCustomers();
+        _client.DropDown+=(_,_)=>
+        {
+            int width=_client.Items.Cast<object>().Select(item=>TextRenderer.MeasureText(item.ToString(),_client.Font).Width+45).DefaultIfEmpty(_client.Width).Max();
+            _client.DropDownWidth=Math.Max(_client.Width,Math.Min(width,Screen.FromControl(_client).WorkingArea.Width-40));
+        };
+        foreach(var b in bikes)_bike.Items.Add(new Option(b.Id,$"{b.Details.Brand} {b.Details.Model} — {b.Details.Chassis}"));
+        Field("Rechercher un client",customerSearch);Field("Client *",_client);Field("Moto disponible *",_bike);Field("Prix convenu en FCFA *",_price);Field("Date du contrat *",_date);Field("Durée négociée en mois *",_months);Field("Conditions",_terms);
+        var save=new Button{Text="Créer le contrat",AutoSize=true,Margin=new(0,16,0,0)};save.Click+=(_,_)=>{if(_client.SelectedItem is null||_bike.SelectedItem is null||!long.TryParse(_price.Text,out var p)||p<=0||!int.TryParse(_months.Text,out var m)||m<=0||m>1200){MessageBox.Show("Sélectionnez le client, la moto, et saisissez un prix et une durée valides.");return;}try{_ = ContractService.Validate(Value);}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Hide();};UiTheme.AddBottomAction(this,save);
+    }
+}
+internal sealed class DeliveryEditor : StyledForm
+{
+    private readonly DateTimePicker _date=new(){Format=DateTimePickerFormat.Short};private readonly TextBox _notes=new();
+    public DateOnly Date=>DateOnly.FromDateTime(_date.Value);public string Notes=>_notes.Text;
+    public DeliveryEditor(DateOnly contractDate,int months)
+    {
+        Text="Remise de la moto";Size=new(440,320);MinimumSize=new(360,260);StartPosition=FormStartPosition.CenterParent;
+        var fields=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(20)};
+        var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new(0,64),Padding=new(20,8,20,8)};
+        Controls.Add(fields);Controls.Add(actions);
+        fields.Controls.Add(new Label{Text="Date effective de remise",AutoSize=true});fields.Controls.Add(_date);
+        fields.Controls.Add(new Label{Text="Observation",AutoSize=true});fields.Controls.Add(_notes);
+        var save=new Button{Text="Enregistrer la remise",AutoSize=true};save.Click+=(_,_)=>{try{ContractService.ValidateDeliveryDate(Date,contractDate,months);if(_notes.Text.Length>4000)throw new ArgumentException("Observation : 4000 caractères maximum.");}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Close();};actions.Controls.Add(save);AcceptButton=save;
+    }
+}
+internal sealed class CancellationEditor : StyledForm
+{
+    private readonly TextBox _reason=new(){Width=300};private readonly CheckBox _returned=new(){Text="Je confirme avoir vérifié le retour physique de la moto",AutoSize=true};
+    public bool ReturnVerified=>_returned.Checked;public string Reason=>_reason.Text;
+    public CancellationEditor(bool delivered){Text="Annulation — administrateur";Size=new(500,250);StartPosition=FormStartPosition.CenterParent;var p=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,AutoScroll=true,WrapContents=false,Padding=new(20)};Controls.Add(p);p.Controls.Add(new Label{Text="Motif obligatoire",AutoSize=true});p.Controls.Add(_reason);if(delivered)p.Controls.Add(_returned);var save=new Button{Text="Continuer",AutoSize=true};save.Click+=(_,_)=>{if(string.IsNullOrWhiteSpace(_reason.Text)||_reason.Text.Trim().Length>2000||(delivered&&!_returned.Checked)){MessageBox.Show("Renseignez le motif (2000 caractères maximum) et vérifiez le retour physique si nécessaire.");return;}DialogResult=DialogResult.OK;Close();};UiTheme.AddBottomAction(this,save);}
+}
