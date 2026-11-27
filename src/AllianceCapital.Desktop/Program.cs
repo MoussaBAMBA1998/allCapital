@@ -31,10 +31,21 @@ internal static class Program
             if (!ownsMutex) { MessageBox.Show("Fermez d'abord l'autre instance de test.", "Alliance Capital — TEST"); return; }
             string directory = DemoProfile.ResolveDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             using var demoLease = DemoProfile.Acquire(directory);
-            bool reset = args.Contains("--reset-demo", StringComparer.Ordinal);
-            if (reset && MessageBox.Show("Archiver les données TEST actuelles et démarrer une nouvelle démonstration fictive ?",
+            bool customAccounts = args.Contains("--init-demo", StringComparer.Ordinal);
+            bool reset = customAccounts || args.Contains("--reset-demo", StringComparer.Ordinal);
+            bool existing = DemoProfile.HasDatabase(directory);
+            if (reset && existing && MessageBox.Show("Archiver le profil TEST actuel et créer un nouveau profil ?",
                     "Réinitialisation TEST", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            string dbPath = DemoProfile.Prepare(directory,reset);
+            if (!existing && !reset)
+            {
+                var choice = MessageBox.Show(
+                    "Oui : créer vos propres comptes de test sur une base vide.\n" +
+                    "Non : démarrer avec les comptes et les exemples fictifs prédéfinis.",
+                    "Démarrage Alliance Capital — TEST", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (choice == DialogResult.Cancel) return;
+                customAccounts = choice == DialogResult.Yes;
+            }
+            string dbPath = DemoProfile.Prepare(directory,reset,seed:!customAccounts);
 #else
             string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AllianceCapital");
             string dbPath = Path.Combine(directory, "alliancecapital.db");

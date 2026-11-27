@@ -28,7 +28,15 @@ internal static class DemoProfile
         return new FileStream(lockPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
     }
 
-    public static string Prepare(string directory,bool reset)
+    public static bool HasDatabase(string directory)
+    {
+        ValidateDirectory(directory);
+        string database = Path.Combine(directory,DatabaseName);
+        CheckEntry(database);
+        return File.Exists(database);
+    }
+
+    public static string Prepare(string directory,bool reset,bool seed = true)
     {
         ValidateDirectory(directory);
         foreach (var name in DataNames) CheckEntry(Path.Combine(directory,name));
@@ -41,7 +49,12 @@ internal static class DemoProfile
 
         // Stage a complete database before changing the active test profile.
         var stage = Path.Combine(directory,$".seed-{Guid.NewGuid():N}.db");
-        DemoSeed.Create(stage);
+        if (seed) DemoSeed.Create(stage);
+        else
+        {
+            using (File.Open(stage,FileMode.CreateNew,FileAccess.Write,FileShare.None)) { }
+            new AllianceCapital.Infrastructure.Persistence.Database(stage).Initialize();
+        }
         SqliteConnection.ClearAllPools();
         var moved = new List<(string Original,string Archived)>();
         try

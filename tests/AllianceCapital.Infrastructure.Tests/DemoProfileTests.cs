@@ -59,6 +59,25 @@ public sealed class DemoProfileTests : IDisposable
     }
 
     [Fact]
+    public void CustomTestProfileStartsWithoutAccountsAndArchivesThePreviousProfile()
+    {
+        string directory = DemoProfile.ResolveDirectory(_localAppData);
+        using var lease = DemoProfile.Acquire(directory);
+        Assert.False(DemoProfile.HasDatabase(directory));
+        DemoProfile.Prepare(directory,false);
+        Assert.True(DemoProfile.HasDatabase(directory));
+        string path = DemoProfile.Prepare(directory,true,seed:false);
+        Assert.Single(Directory.GetDirectories(directory,"archive-*"));
+        var database = new Database(path);
+        Assert.True(database.VerifyIntegrity());
+        Assert.False(new AllianceCapital.Infrastructure.Security.AccountService(database).IsInitialized());
+        using var db = database.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "SELECT (SELECT count(*) FROM accounts) + (SELECT count(*) FROM clients)";
+        Assert.Equal(0L,command.ExecuteScalar());
+    }
+
+    [Fact]
     public void SymlinkedTestDirectoryOrDatabaseIsRefused()
     {
         if (OperatingSystem.IsWindows()) return; // Symlink creation requires Windows developer mode or privileges.
