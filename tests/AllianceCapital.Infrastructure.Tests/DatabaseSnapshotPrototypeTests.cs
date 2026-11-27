@@ -9,7 +9,7 @@ public sealed class DatabaseSnapshotPrototypeTests:IDisposable
     private readonly string _dir=Path.Combine(Path.GetTempPath(),"ac-snapshot-"+Guid.NewGuid());
     private readonly Database _db;
     private const string Passphrase="phrase de test longue";
-    public DatabaseSnapshotPrototypeTests(){Directory.CreateDirectory(_dir);_db=new Database(Path.Combine(_dir,"live.db"));_db.Initialize();using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="ALTER TABLE accounts DROP COLUMN must_change_password; PRAGMA user_version=3";c.ExecuteNonQuery();}
+    public DatabaseSnapshotPrototypeTests(){Directory.CreateDirectory(_dir);_db=new Database(Path.Combine(_dir,"live.db"));_db.Initialize();LegacySchema.ReturnToV4(_db);using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="ALTER TABLE accounts DROP COLUMN must_change_password; PRAGMA user_version=3";c.ExecuteNonQuery();}
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(_dir,true);}
     [Fact]public void ConsistentDatabaseSnapshotIsEncryptedAndVerifiable()
     {
@@ -42,11 +42,11 @@ public sealed class DatabaseSnapshotPrototypeTests:IDisposable
         using(var db=_db.Open()){using var cmd=db.CreateCommand();cmd.CommandText="PRAGMA user_version=4";cmd.ExecuteNonQuery();}
         Assert.Throws<InvalidDataException>(()=>DatabaseSnapshotPrototype.Create(_db,Passphrase));
     }
-    [Fact]public void RealVersionFourIsRejectedWithoutChangingData()
+    [Fact]public void CurrentSchemaIsRejectedWithoutChangingData()
     {
         _db.Initialize();
         Assert.Throws<InvalidDataException>(()=>DatabaseSnapshotPrototype.Create(_db,Passphrase));
-        Assert.True(_db.VerifyIntegrity());using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="PRAGMA user_version";Assert.Equal  (4L,c.ExecuteScalar());
+        Assert.True(_db.VerifyIntegrity());using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="PRAGMA user_version";Assert.Equal  (7L,c.ExecuteScalar());
     }
     [Fact]public void SnapshotIncludesCommittedWalChanges()
     {

@@ -1,7 +1,16 @@
 namespace AllianceCapital.Domain.Contracts;
 
+public enum ContractKind { Historical, Credit, Installment }
+
 public static class ContractRules
 {
+    public static long RequiredForDelivery(ContractKind kind, long price, long initialAmount) => kind switch
+    {
+        ContractKind.Credit => initialAmount,
+        ContractKind.Installment => price,
+        _ => 0
+    };
+
     public static DateOnly DueDate(DateOnly deliveryDate, int negotiatedMonths)
     {
         if (negotiatedMonths <= 0) throw new ArgumentOutOfRangeException(nameof(negotiatedMonths));

@@ -12,7 +12,7 @@ internal static class UiTheme
 
     public static void Apply(Form form)
     {
-        form.Font=Body;form.BackColor=Page;form.ForeColor=Text;form.AutoScaleMode=AutoScaleMode.Dpi;
+        form.Font=Body;form.BackColor=Page;form.ForeColor=Text;
         StyleControls(form);
     }
     private static void StyleControls(Control parent)
@@ -27,8 +27,8 @@ internal static class UiTheme
             else if(c is ComboBox cb){cb.FlatStyle=FlatStyle.Flat;cb.BackColor=Card;cb.ForeColor=Text;cb.Margin=new Padding(0,4,8,8);}
             else if(c is Label label && label.Font.Size<16){label.ForeColor=Text;label.Margin=new Padding(0,8,8,4);}
             else if(c is FlowLayoutPanel flow && flow.Dock==DockStyle.Top && flow.FlowDirection==FlowDirection.LeftToRight)
-            {flow.BackColor=Card;flow.Padding=new Padding(16,8,16,8);flow.Height=Math.Max(flow.Height,64);flow.AutoScroll=true;}
-            else if(c is FlowLayoutPanel flowPanel){flowPanel.AutoScroll=true;}
+            {flow.BackColor=Card;flow.Padding=new Padding(16,8,16,8);flow.AutoSize=true;flow.AutoSizeMode=AutoSizeMode.GrowAndShrink;flow.WrapContents=true;}
+            else if(c is FlowLayoutPanel flowPanel && !flowPanel.AutoSize){flowPanel.AutoScroll=true;}
             else if(c is TableLayoutPanel table && table.Dock==DockStyle.Fill){table.BackColor=Card;table.AutoScroll=true;}
             StyleControls(c);
         }
@@ -58,10 +58,15 @@ internal static class UiTheme
         grid.BorderStyle=BorderStyle.None;grid.BackgroundColor=Card;grid.EnableHeadersVisualStyles=false;grid.RowHeadersVisible=false;
         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;grid.ColumnHeadersDefaultCellStyle.BackColor=Subtle;
         grid.ColumnHeadersDefaultCellStyle.ForeColor=Secondary;grid.ColumnHeadersDefaultCellStyle.Font=Semibold;
-        grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.EnableResizing;grid.ColumnHeadersHeight=44;
+        grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         grid.DefaultCellStyle.BackColor=Card;grid.DefaultCellStyle.ForeColor=Text;grid.DefaultCellStyle.SelectionBackColor=ColorTranslator.FromHtml("#EAF0F7");grid.DefaultCellStyle.SelectionForeColor=Text;
         grid.DefaultCellStyle.Padding=new Padding(8,2,8,2);grid.RowTemplate.Height=48;grid.GridColor=Border;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
         grid.DataBindingComplete+=(_,_)=>{foreach(DataGridViewColumn col in grid.Columns){if(col.ValueType==typeof(long)||col.ValueType==typeof(int)||col.ValueType==typeof(decimal)){col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;col.DefaultCellStyle.Format="N0";}}grid.Invalidate();};
+        grid.CellToolTipTextNeeded+=(_,e)=>
+        {
+            if (e.RowIndex>=0 && e.ColumnIndex>=0)
+                e.ToolTipText=grid.Rows[e.RowIndex].Cells[e.ColumnIndex].FormattedValue?.ToString() ?? "";
+        };
         grid.CellFormatting+=(_,e)=>
         {
             if(e.RowIndex<0||e.ColumnIndex<0||!string.Equals(grid.Columns[e.ColumnIndex].Name,"Statut",StringComparison.OrdinalIgnoreCase)||e.Value is not string status)return;
@@ -76,7 +81,24 @@ internal static class UiTheme
 /// <summary>Applies shared tokens to existing views without moving their event handlers or business logic.</summary>
 internal class StyledForm : Form
 {
-    protected override void OnShown(EventArgs e){UiTheme.Apply(this);base.OnShown(e);}
+    public StyledForm()
+    {
+        AutoScaleDimensions = new SizeF(96,96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        UiTheme.Apply(this);
+        if (TopLevel && WindowState == FormWindowState.Normal)
+        {
+            var area = Screen.FromControl(Owner ?? this).WorkingArea;
+            MinimumSize = new Size(Math.Min(MinimumSize.Width,area.Width),Math.Min(MinimumSize.Height,area.Height));
+            Size = new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+            Location = new Point(Math.Clamp(Left,area.Left,area.Right-Width),Math.Clamp(Top,area.Top,area.Bottom-Height));
+        }
+        base.OnShown(e);
+    }
 }
 
 internal sealed class NavButton : Button

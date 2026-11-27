@@ -19,6 +19,7 @@ public interface IPaymentRepository
 public interface IPaymentTransaction
 {
     ContractPaymentState? GetContract(long id);
+    PaymentReceipt? FindReplay(PaymentRequest request, long actorId, long remaining);
     void InsertPayment(string reference, PaymentRequest payment, long actorId);
     void RecordAudit(long actorId, string reference, long contractId, long amount);
 }
@@ -48,6 +49,8 @@ public sealed class PaymentService(IPaymentRepository repository, SessionService
         return repository.InTransaction(tx =>
         {
             var contract = tx.GetContract(request.ContractId) ?? throw new InvalidOperationException("Contrat introuvable.");
+            var replay = tx.FindReplay(request, actor.Id, checked(contract.Price - contract.Paid));
+            if (replay is not null) return replay;
             if (contract.Cancelled) throw new InvalidOperationException("Le contrat est annulé.");
             PaymentRules.ValidateNewPayment(contract.Price, contract.Paid, request.Amount);
             string reference = "PAY-" + Guid.NewGuid().ToString("N").ToUpperInvariant();

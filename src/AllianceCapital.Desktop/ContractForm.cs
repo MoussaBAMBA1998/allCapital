@@ -1,3 +1,4 @@
+using AllianceCapital.Domain.Contracts;
 using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Clients;
 using AllianceCapital.Application.Contracts;
@@ -73,6 +74,7 @@ internal sealed class ContractForm : StyledForm
     {
         [System.ComponentModel.Browsable(false)]public ContractRecord Record{get;}=r;
         public string Référence=>Record.Reference;public string Client=>Record.ClientName;public string Moto=>Record.MotorcycleName;
+        public string Type=>Record.Kind switch { ContractKind.Credit=>"Crédit", ContractKind.Installment=>"Tempérament", _=>"Historique" };
         public long Prix=>Record.Price;public long Versé=>Record.Paid;public long Reste=>Record.Remaining;public int Mois=>Record.Months;
         public string Remise=>Record.DeliveryDate?.ToString("dd/MM/yyyy")??"—";public string Échéance=>Record.DueDate?.ToString("dd/MM/yyyy")??"—";public string Statut=>Record.Status;
     }
@@ -80,9 +82,14 @@ internal sealed class ContractForm : StyledForm
 internal sealed class ContractEditor : StyledForm
 {
     private readonly ComboBox _client=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=400};private readonly ComboBox _bike=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=400};
-    private readonly TextBox _price=new(),_months=new(),_terms=new();private readonly DateTimePicker _date=new(){Format=DateTimePickerFormat.Short};
+    private readonly TextBox _price=new(),_initial=new(),_terms=new();
+    private readonly NumericUpDown _months=new(){Minimum=1,Maximum=12,Value=3};
+    private readonly ComboBox _installmentMonths=new(){DropDownStyle=ComboBoxStyle.DropDownList};
+    private readonly ComboBox _kind=new(){DropDownStyle=ComboBoxStyle.DropDownList};
+    private ContractKind Kind => _kind.SelectedIndex == 0 ? ContractKind.Credit : ContractKind.Installment;private readonly DateTimePicker _date=new(){Format=DateTimePickerFormat.Short};
     private sealed record Option(long Id,string Label){public override string ToString()=>Label;}
-    public ContractInput Value=>new(((Option)_client.SelectedItem!).Id,((Option)_bike.SelectedItem!).Id,long.Parse(_price.Text),DateOnly.FromDateTime(_date.Value),int.Parse(_months.Text),_terms.Text);
+    public ContractInput Value=>new(((Option)_client.SelectedItem!).Id,((Option)_bike.SelectedItem!).Id,long.Parse(_price.Text),DateOnly.FromDateTime(_date.Value),Kind==ContractKind.Credit ? (int)_months.Value : (int)_installmentMonths.SelectedItem!,_terms.Text,Kind,
+        Kind==ContractKind.Credit ? long.Parse(_initial.Text) : 0);
     public ContractEditor(IReadOnlyList<ClientRecord> clients,IReadOnlyList<MotorcycleRecord> bikes)
     {
         Text="Nouveau contrat";Size=new(520,570);StartPosition=FormStartPosition.CenterParent;
@@ -111,8 +118,41 @@ internal sealed class ContractEditor : StyledForm
             _client.DropDownWidth=Math.Max(_client.Width,Math.Min(width,Screen.FromControl(_client).WorkingArea.Width-40));
         };
         foreach(var b in bikes)_bike.Items.Add(new Option(b.Id,$"{b.Details.Brand} {b.Details.Model} — {b.Details.Chassis}"));
-        Field("Rechercher un client",customerSearch);Field("Client *",_client);Field("Moto disponible *",_bike);Field("Prix convenu en FCFA *",_price);Field("Date du contrat *",_date);Field("Durée négociée en mois *",_months);Field("Conditions",_terms);
-        var save=new Button{Text="Créer le contrat",AutoSize=true,Margin=new(0,16,0,0)};save.Click+=(_,_)=>{if(_client.SelectedItem is null||_bike.SelectedItem is null||!long.TryParse(_price.Text,out var p)||p<=0||!int.TryParse(_months.Text,out var m)||m<=0||m>1200){MessageBox.Show("Sélectionnez le client, la moto, et saisissez un prix et une durée valides.");return;}try{_ = ContractService.Validate(Value);}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Hide();};UiTheme.AddBottomAction(this,save);
+        Field("Rechercher un client",customerSearch);Field("Client *",_client);Field("Moto disponible *",_bike);Field("Prix convenu en FCFA *",_price);Field("Date du contrat *",_date);_kind.Items.AddRange(["Crédit","Tempérament"]);_kind.SelectedIndex=0;
+        _installmentMonths.Items.AddRange([6,12]);_installmentMonths.SelectedIndex=0;
+        Field("Type de contrat *",_kind);
+        var duration=new FlowLayoutPanel{AutoSize=true};
+        duration.Controls.AddRange([_months,_installmentMonths]);
+        Field("Durée en mois *",duration);
+        var initialLabel=new Label{Text="Somme initiale en FCFA *",AutoSize=true};
+        panel.Controls.Add(initialLabel);panel.Controls.Add(_initial);
+        void ShowType()
+        {
+            bool credit=Kind==ContractKind.Credit;
+            _months.Visible=credit;
+            _installmentMonths.Visible=!credit;
+            initialLabel.Visible=_initial.Visible=credit;
+        }
+        _kind.SelectedIndexChanged+=(_,_)=>ShowType();
+        ShowType();
+        var estimate = new Label { AutoSize=true };
+        panel.Controls.Add(estimate);
+        void EstimatePayment()
+        {
+            estimate.Visible = Kind == ContractKind.Installment;
+            if (Kind != ContractKind.Installment || !long.TryParse(_price.Text,out long price) || price <= 0) { estimate.Text=""; return; }
+            int months = (int)_installmentMonths.SelectedItem!;
+            long monthly = price/months;
+            estimate.Text = price%months == 0
+                ? $"Mensualité initiale : {monthly:N0} FCFA"
+                : $"Mensualités initiales : {monthly:N0} à {monthly+1:N0} FCFA";
+        }
+        _kind.SelectedIndexChanged+=(_,_)=>EstimatePayment();
+        _price.TextChanged+=(_,_)=>EstimatePayment();
+        _installmentMonths.SelectedIndexChanged+=(_,_)=>EstimatePayment();
+        EstimatePayment();
+        Field("Conditions",_terms);
+        var save=new Button{Text="Créer le contrat",AutoSize=true,Margin=new(0,16,0,0)};save.Click+=(_,_)=>{if(_client.SelectedItem is null||_bike.SelectedItem is null||!long.TryParse(_price.Text,out var p)||p<=0||(Kind==ContractKind.Credit && !long.TryParse(_initial.Text,out _))){MessageBox.Show("Sélectionnez le client, la moto, et saisissez un prix et une durée valides.");return;}try{_ = ContractService.Validate(Value);}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Hide();};UiTheme.AddBottomAction(this,save);
     }
 }
 internal sealed class DeliveryEditor : StyledForm

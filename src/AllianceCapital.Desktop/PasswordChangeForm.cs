@@ -20,7 +20,15 @@ internal sealed class PasswordChangeForm : StyledForm
         {
             try
             {
-                sessions.ChangeOwnPassword(token,_current.Text,_newPassword.Text,_confirmation.Text);
+                if (sessions.IsAdministrator(token))
+                {
+                    if (_newPassword.Text != _confirmation.Text || _newPassword.Text.Length < 12)
+                        throw new ArgumentException("Saisissez et confirmez un mot de passe de 12 caractères minimum.");
+                    using var recovery = new RecoverySetupForm();
+                    if (recovery.ShowDialog(this) != DialogResult.OK) return;
+                    sessions.RenewAdministrator(token,_current.Text,_newPassword.Text,recovery.Setup!);
+                }
+                else sessions.ChangeOwnPassword(token,_current.Text,_newPassword.Text,_confirmation.Text);
                 _current.Clear();_newPassword.Clear();_confirmation.Clear();
                 MessageBox.Show(this,"Mot de passe modifié. Veuillez vous reconnecter.","Alliance Capital",MessageBoxButtons.OK,MessageBoxIcon.Information);
                 DialogResult=DialogResult.OK;Close();

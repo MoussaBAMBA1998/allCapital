@@ -14,8 +14,18 @@ internal sealed class DocumentForm:StyledForm
     public DocumentForm(DocumentService service,ClientService clients,MotorcycleService bikes,ContractService contracts,string token)
     {
         _service=service;_clients=clients;_bikes=bikes;_contracts=contracts;_token=token;Text="Documents";
-        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=70};var add=new Button{Text="Nouveau document"};var view=new Button{Text="Aperçu et détails"};var status=new Button{Text="Modifier le statut"};var find=new Button{Text="Rechercher"};
-        bar.Controls.AddRange([add,view,status,_search,find]);Controls.Add(_grid);Controls.Add(bar);add.Click+=(_,_)=>Import();view.Click+=(_,_)=>Preview();status.Click+=(_,_)=>UpdateStatus();find.Click+=(_,_)=>RefreshList();_search.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;RefreshList();}};_grid.CellDoubleClick+=(_,_)=>Preview();Shown+=(_,_)=>RefreshList();
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true};var add=new Button{Text="Nouveau document"};var view=new Button{Text="Aperçu et détails"};var status=new Button{Text="Modifier le statut"};var find=new Button{Text="Rechercher"};
+        var handovers = new Button { Text="Plaques et récépissé" };
+        handovers.Click += (_, _) =>
+        {
+            try
+            {
+                using var form = new DocumentHandoversForm(_service,_token,_contracts.Search(_token,""));
+                form.ShowDialog(this);
+            }
+            catch (Exception) { MessageBox.Show("Impossible d’ouvrir le suivi des remises."); }
+        };
+        bar.Controls.AddRange([handovers,add,view,status,_search,find]);Controls.Add(_grid);Controls.Add(bar);add.Click+=(_,_)=>Import();view.Click+=(_,_)=>Preview();status.Click+=(_,_)=>UpdateStatus();find.Click+=(_,_)=>RefreshList();_search.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;RefreshList();}};_grid.CellDoubleClick+=(_,_)=>Preview();Shown+=(_,_)=>RefreshList();
     }
     private sealed class Row(DocumentRecord r)
     {

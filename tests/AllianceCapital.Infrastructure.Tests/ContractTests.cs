@@ -1,3 +1,7 @@
+using AllianceCapital.Application.Approvals;
+using AllianceCapital.Domain.Contracts;
+using AllianceCapital.Infrastructure.Approvals;
+using AllianceCapital.Infrastructure.Documents;
 using AllianceCapital.Application.Clients;
 using AllianceCapital.Application.Contracts;
 using AllianceCapital.Application.Dashboard;
@@ -18,20 +22,54 @@ public sealed class ContractTests : IDisposable
 {
     private readonly string _dir=Path.Combine(Path.GetTempPath(),"ac-contract-"+Guid.NewGuid());
     private readonly Database _db; private readonly ClientService _clients; private readonly ContractService _contracts; private readonly MotorcycleService _motorcycles; private readonly PaymentService _payments;
+    private readonly SessionService _sessions;
     private readonly string _admin,_standard; private readonly long _client,_bike;
     public ContractTests()
     {
         Directory.CreateDirectory(_dir); _db=new Database(Path.Combine(_dir,"db"));_db.Initialize(); var accounts=new AccountService(_db);
-        accounts.Initialize("Administrator-password-1","Secretary-password-2");var sessions=new SessionService(accounts);
+        accounts.Initialize("Administrator-password-1","Secretary-password-2");var sessions=new SessionService(accounts);_sessions=sessions;
         _admin=sessions.Login("admin","Administrator-password-1")!;_standard=sessions.Login("standard","Secretary-password-2")!;
-        _clients=new ClientService(new SqliteClientRepository(_db),sessions);_motorcycles=new MotorcycleService(new SqliteMotorcycleRepository(_db),sessions);
+        _clients=new ClientService(new SqliteClientRepository(_db),sessions,new SafeDocumentRenderer());_motorcycles=new MotorcycleService(new SqliteMotorcycleRepository(_db),sessions);
         _contracts=new ContractService(new SqliteContractRepository(_db),sessions);_payments=new PaymentService(new SqlitePaymentRepository(_db),sessions);
-        _client=_clients.Create(_standard,new("A","B","70000001","70000002","Ouaga","C","D","70000003","70000004")).Id;
+        _client=_clients.Create(_standard,new("A","B","70000001","70000002","Ouaga","C","D","70000003","70000004",Cnib:"TEST-CNIB",Location:"12.36,-1.53",Photo:ClientFixture.Photo)).Id;
         _bike=_motorcycles.Create(_admin,new("Honda","CG","ABC",2000,new DateOnly(2027,1,1),null)).Id;
     }
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(_dir,true);}
     private ContractRecord Create()=>_contracts.Create(_standard,new(_client,_bike,1000,new DateOnly(2027,1,1),1,"conditions"));
     private string Status()=>Assert.Single(_motorcycles.Search(_admin,"")).Status;
+    [Theory]
+    [InlineData(ContractKind.Credit,3,300,300)]
+    [InlineData(ContractKind.Installment,6,0,1000)]
+    public void DeliveryRequiresValidPaymentsAlreadyCollected(ContractKind kind,int months,long initial,long threshold)
+    {
+        var date = new DateOnly(2027,1,1);
+        var c = _contracts.Create(_standard,new(_client,_bike,1000,date,months,null,kind,initial));
+        _payments.Record(_standard,new("first",c.Id,threshold-1,date,"Espèces",null,null));
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Deliver(_standard,c.Id,date,null));
+        _payments.Record(_standard,new("last",c.Id,1,date.AddDays(1),"Espèces",null,null));
+        Assert.Throws<InvalidOperationException>(()=>_contracts.Deliver(_standard,c.Id,date,null));
+        _contracts.Deliver(_standard,c.Id,date.AddDays(1),null);
+        var actual = Assert.Single(_contracts.Search(_admin,c.Reference));
+        Assert.Equal(date,actual.FirstPaymentDate);
+        Assert.Equal(date.AddDays(30*months),actual.DueDate);
+        Assert.Equal("Delivered",Status());
+    }
+
+    [Fact]
+    public void CorrectionCannotReopenDeliveredInstallment()
+    {
+        var date = new DateOnly(2027,1,1);
+        var c = _contracts.Create(_standard,new(_client,_bike,1000,date,12,null,ContractKind.Installment));
+        _payments.Record(_standard,new("settlement",c.Id,1000,date,"Espèces",null,null));
+        _contracts.Deliver(_standard,c.Id,date,null);
+        var item = Assert.Single(_payments.History(_standard,c.Id));
+        var approvals = new ApprovalService(new SqliteApprovalRepository(_db),_sessions);
+        var id = approvals.RequestPayment(_standard,new(item.Id,999,date,"Espèces",null,null,"Correction fictive"));
+        Assert.Throws<InvalidOperationException>(()=>approvals.Decide(_admin,id,true,"Contrôle"));
+        Assert.Equal(0,Assert.Single(_contracts.Search(_standard,c.Reference)).Remaining);
+        Assert.False(Assert.Single(_payments.History(_standard,c.Id)).Reversed);
+    }
+
     [Fact]
     public void DashboardUsesPersistedDataAndExcludesCancelledContracts()
     {

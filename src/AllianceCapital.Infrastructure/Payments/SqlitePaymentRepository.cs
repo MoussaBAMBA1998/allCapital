@@ -40,12 +40,33 @@ FROM contracts c WHERE c.id=$id
             using var reader = cmd.ExecuteReader();
             return reader.Read() ? new ContractPaymentState(reader.GetInt64(0), reader.GetInt64(2), reader.GetInt64(1) != 0) : null;
         }
+        public PaymentReceipt? FindReplay(PaymentRequest request, long actorId, long remaining)
+        {
+            using var cmd = db.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = """
+SELECT reference,contract_id,amount,payment_date,method,transaction_reference,notes,created_by
+FROM payments WHERE operation_id=$operation
+""";
+            cmd.Parameters.AddWithValue("$operation", request.OperationId);
+            using var row = cmd.ExecuteReader();
+            if (!row.Read()) return null;
+            var stored = new PaymentRequest(request.OperationId,row.GetInt64(1),row.GetInt64(2),
+                DateOnly.ParseExact(row.GetString(3),"yyyy-MM-dd",CultureInfo.InvariantCulture),row.GetString(4),
+                row.IsDBNull(5)?null:row.GetString(5),row.IsDBNull(6)?null:row.GetString(6));
+            if (stored != request || row.GetInt64(7) != actorId)
+                throw new InvalidOperationException("Cet identifiant correspond à une autre opération.");
+            return new PaymentReceipt(row.GetString(0),stored.Amount,remaining);
+        }
+
         public void InsertPayment(string reference, PaymentRequest payment, long actorId)
         {
             using var cmd = db.CreateCommand(); cmd.Transaction = transaction;
             cmd.CommandText = """
 INSERT INTO payments(reference,operation_id,contract_id,amount,payment_date,method,transaction_reference,notes,created_by,created_at)
-VALUES($ref,$op,$contract,$amount,$date,$method,$transaction,$notes,$actor,$created)
+VALUES($ref,$op,$contract,$amount,$date,$method,$transaction,$notes,$actor,$created);
+UPDATE contracts SET first_payment_date=$date
+WHERE id=$contract AND kind<>'Historical' AND first_payment_date IS NULL;
 """;
             cmd.Parameters.AddWithValue("$ref", reference); cmd.Parameters.AddWithValue("$op", payment.OperationId);
             cmd.Parameters.AddWithValue("$contract", payment.ContractId); cmd.Parameters.AddWithValue("$amount", payment.Amount);
@@ -54,6 +75,20 @@ VALUES($ref,$op,$contract,$amount,$date,$method,$transaction,$notes,$actor,$crea
             cmd.Parameters.AddWithValue("$transaction", (object?)payment.TransactionReference ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$notes", (object?)payment.Notes ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$actor", actorId); cmd.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O"));
+            using var dates = db.CreateCommand();
+            dates.Transaction = transaction;
+            dates.CommandText = "SELECT contract_date,months,kind FROM contracts WHERE id=$contract";
+            dates.Parameters.AddWithValue("$contract",payment.ContractId);
+            using (var row = dates.ExecuteReader())
+            {
+                if (row.Read() && row.GetString(2) != "Historical")
+                {
+                    if (payment.Date < DateOnly.ParseExact(row.GetString(0),"yyyy-MM-dd",CultureInfo.InvariantCulture))
+                        throw new ArgumentException("Le paiement ne peut pas précéder le contrat.");
+                    try { _ = payment.Date.AddDays(30 * row.GetInt32(1)); }
+                    catch (ArgumentOutOfRangeException) { throw new ArgumentException("La date du paiement dépasse le calendrier pris en charge."); }
+                }
+            }
             cmd.ExecuteNonQuery();
         }
         public void RecordAudit(long actorId, string reference, long contractId, long amount)

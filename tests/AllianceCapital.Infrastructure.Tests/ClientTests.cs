@@ -1,3 +1,4 @@
+using AllianceCapital.Infrastructure.Documents;
 using AllianceCapital.Application.Clients;
 using AllianceCapital.Application.Security;
 using AllianceCapital.Infrastructure.Clients;
@@ -19,10 +20,23 @@ public sealed class ClientTests : IDisposable
         var accounts = new AccountService(db); accounts.Initialize("Administrator-password-1", "Secretary-password-2");
         var sessions = new SessionService(accounts);
         _standard = sessions.Login("standard", "Secretary-password-2")!; _admin = sessions.Login("admin", "Administrator-password-1")!;
-        _clients = new ClientService(new SqliteClientRepository(db), sessions);
+        _clients = new ClientService(new SqliteClientRepository(db), sessions,new SafeDocumentRenderer());
     }
     public void Dispose() { SqliteConnection.ClearAllPools(); Directory.Delete(_dir, true); }
-    private static ClientInput Input => new("Awa", "Traore", "70000001", "70000002", "Ouaga", "Moussa", "T", "70000003", "70000004");
+    private static ClientInput Input => new("Awa", "Traore", "70000001", "70000002", "Ouaga", "Moussa", "T", "70000003", "70000004",Cnib:"TEST-CNIB",Location:"12.36,-1.53",Photo:ClientFixture.Photo);
+    [Fact]
+    public void NewClientRequiresCnibLocationAndValidatedPhoto()
+    {
+        Assert.Throws<ArgumentException>(()=>_clients.Create(_admin,Input with { Cnib=null }));
+        Assert.Throws<ArgumentException>(()=>_clients.Create(_admin,Input with { Location=null }));
+        Assert.Throws<ArgumentException>(()=>_clients.Create(_admin,Input with { Photo=null }));
+        Assert.Throws<InvalidDataException>(()=>_clients.Create(_admin,Input with { Photo=new(".png",[1,2,3]) }));
+        var client = _clients.Create(_admin,Input);
+        _clients.Update(_admin,client.Id,Input with { Photo=null });
+        Assert.NotNull(_clients.Photo(_standard,client.Id));
+        Assert.Throws<UnauthorizedAccessException>(()=>_clients.Photo("unknown",client.Id));
+    }
+
     [Fact]
     public void BothRolesCanCreateSearchAndUpdate()
     {

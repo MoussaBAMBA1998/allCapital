@@ -2,7 +2,6 @@ using AllianceCapital.Application.Documents;
 using AllianceCapital.Application.Reminders;
 using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Clients;
-using AllianceCapital.Application.Expenses;
 using AllianceCapital.Application.Approvals;
 using AllianceCapital.Application.Stock;
 using AllianceCapital.Application.Contracts;
@@ -20,20 +19,21 @@ internal sealed class LoginForm : StyledForm
     private readonly ContractService _contracts;
     private readonly PaymentService _payments;
     private readonly ApprovalService _approvals;
-    private readonly ExpenseService _expenses;
+
     private readonly ReminderService _reminders;
     private readonly DocumentService _documents;
     private readonly TableLayoutPanel _panel;
     private readonly Image _logo;
     private readonly TextBox _username = new();
     private readonly TextBox _password = new() { UseSystemPasswordChar = true };
+    private readonly TextBox _adminName = new() { MaxLength=100 };
     private readonly TextBox _adminPassword = new() { UseSystemPasswordChar = true };
     private readonly TextBox _adminConfirm = new() { UseSystemPasswordChar = true };
     private readonly TextBox _standardPassword = new() { UseSystemPasswordChar = true };
     private readonly TextBox _standardConfirm = new() { UseSystemPasswordChar = true };
-    public LoginForm(IAccountService accounts, SessionService sessions, ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, ExpenseService expenses, ReminderService reminders, DocumentService documents)
+    public LoginForm(IAccountService accounts, SessionService sessions, ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, ReminderService reminders, DocumentService documents)
     {
-        _accounts = accounts; _sessions = sessions; _clients = clients; _motorcycles = motorcycles; _contracts = contracts; _payments = payments; _approvals = approvals; _expenses = expenses; _reminders = reminders; _documents = documents;
+        _accounts = accounts; _sessions = sessions; _clients = clients; _motorcycles = motorcycles; _contracts = contracts; _payments = payments; _approvals = approvals;  _reminders = reminders; _documents = documents;
         Text = "Alliance Capital — Connexion"; StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(480, 540); Size = new Size(550, 660); Font = new Font("Segoe UI", 10);
         BackColor = Color.FromArgb(245, 247, 250);
@@ -54,14 +54,22 @@ internal sealed class LoginForm : StyledForm
         if (!_accounts.IsInitialized())
         {
             AddLabel("Initialisation : choisissez deux mots de passe différents, de 12 caractères minimum.");
+            AddField("Nom du compte administrateur",_adminName);
             AddField("Mot de passe administrateur", _adminPassword); AddField("Confirmer le mot de passe administrateur", _adminConfirm);
             AddField("Mot de passe secrétaire", _standardPassword); AddField("Confirmer le mot de passe secrétaire", _standardConfirm);
             var button = Button("Créer les comptes"); button.Click += (_, _) => InitializeAccounts(); _panel.Controls.Add(button);
         }
         else
         {
-            AddLabel("Connectez-vous avec le compte admin ou standard."); AddField("Compte", _username); AddField("Mot de passe", _password);
+            AddLabel("Saisissez le nom de votre compte."); AddField("Compte", _username); AddField("Mot de passe", _password);
             var button = Button("Se connecter"); button.Click += (_, _) => Login(); _panel.Controls.Add(button); AcceptButton = button;
+            var forgot = Button("Mot de passe oublié ?");
+            forgot.Click += (_, _) =>
+            {
+                using var dialog = new ForgottenPasswordForm((IAdministratorRecovery)_accounts,_username.Text);
+                dialog.ShowDialog(this);
+            };
+            _panel.Controls.Add(forgot);
         }
     }
     private static Button Button(string label) => new() { Text = label, AutoSize = true, BackColor = Color.FromArgb(24, 57, 98), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 18, 0, 0), Padding = new Padding(12, 6, 12, 6) };
@@ -70,7 +78,11 @@ internal sealed class LoginForm : StyledForm
         try
         {
             if (_adminPassword.Text != _adminConfirm.Text || _standardPassword.Text != _standardConfirm.Text) throw new ArgumentException("Les confirmations ne correspondent pas.");
-            _accounts.Initialize(_adminPassword.Text, _standardPassword.Text);
+            if (string.IsNullOrWhiteSpace(_adminName.Text) || _adminPassword.Text.Length < 12 || _standardPassword.Text.Length < 12)
+                throw new ArgumentException("Renseignez le nom de l’administrateur et les deux mots de passe.");
+            using var recovery = new RecoverySetupForm();
+            if (recovery.ShowDialog(this) != DialogResult.OK) return;
+            ((IAdministratorRecovery)_accounts).Initialize(_adminName.Text,_adminPassword.Text,_standardPassword.Text,recovery.Setup!);
             _adminPassword.Clear(); _adminConfirm.Clear(); _standardPassword.Clear(); _standardConfirm.Clear();
             MessageBox.Show("Comptes créés. Vous pouvez vous connecter."); ShowStep();
         }
@@ -90,7 +102,7 @@ internal sealed class LoginForm : StyledForm
                 change.ShowDialog(this);_sessions.Logout(token);return;
             }
             Hide();
-            try { using var window = new MainShell(_clients, _motorcycles, _contracts, _payments, _approvals, _expenses, _reminders, _documents, _sessions, token); window.ShowDialog(this); }
+            try { using var window = new MainShell(_clients, _motorcycles, _contracts, _payments, _approvals, _reminders, _documents, _sessions, token); window.ShowDialog(this); }
             finally { _sessions.Logout(token); Show(); }
         }
         catch (Exception) { MessageBox.Show("Connexion impossible. Veuillez réessayer."); }

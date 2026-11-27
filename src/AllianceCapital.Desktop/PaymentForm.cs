@@ -1,3 +1,4 @@
+using AllianceCapital.Domain.Reminders;
 using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Contracts;
 using AllianceCapital.Application.Approvals;
@@ -18,7 +19,9 @@ internal sealed class PaymentForm : StyledForm
         var label=new Label{Text=$"{contract.ClientName} — Prix {contract.Price:N0} FCFA — Versé {contract.Paid:N0} FCFA — Reste {contract.Remaining:N0} FCFA",AutoSize=true};
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true};
         var add=new Button{Text="Enregistrer un paiement",AutoSize=true};var correction=new Button{Text="Demander une correction",AutoSize=true};
-        actions.Controls.AddRange([add,correction]);top.Controls.Add(label,0,0);top.Controls.Add(actions,0,1);
+        var schedule = new Button { Text="Voir les échéances",Visible=contract.FirstPaymentDate is not null };
+        schedule.Click += (_, _) => ShowSchedule();
+        actions.Controls.AddRange([add,correction,schedule]);top.Controls.Add(label,0,0);top.Controls.Add(actions,0,1);
         top.SizeChanged+=(_,_)=>label.MaximumSize=new Size(Math.Max(1,top.ClientSize.Width-top.Padding.Horizontal),0);
         correction.Click+=(_,_)=>RequestCorrection();Controls.Add(_grid);Controls.Add(top);
         add.Click+=(_,_)=>Add();Shown+=(_,_)=>RefreshHistory();
@@ -29,6 +32,27 @@ internal sealed class PaymentForm : StyledForm
         [System.ComponentModel.Browsable(false)]public PaymentHistoryItem Record{get;}=p;
         public string Référence=>Record.Reference;public DateOnly Date=>Record.Date;public long Montant=>Record.Amount;public string Mode=>Record.Method;public string Statut=>Record.Reversed?"Annulé":"Valide";
     }
+    private void ShowSchedule()
+    {
+        if (_contract.FirstPaymentDate is not { } anchor) return;
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var payments = _service.History(_token,_contract.Id)
+                .Where(p=>!p.Reversed && p.Date<=today).Select(p=>new ScheduledPayment(p.Date,p.Amount));
+            var schedule = MonthlySchedule.Calculate(anchor,_contract.Months,_contract.Price,_contract.InitialAmount,payments);
+            using var window = new StyledForm { Text="Échéances du contrat",Size=new(620,520),StartPosition=FormStartPosition.CenterParent };
+            window.Controls.Add(new DataGridView
+            {
+                Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
+                AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
+                DataSource=schedule.Select(e=>new { Échéance=e.Due.ToString("d"),Prévu=e.Amount,Reste=e.Unpaid }).ToList()
+            });
+            window.ShowDialog(this);
+        }
+        catch (Exception) { MessageBox.Show("Impossible d’afficher les échéances."); }
+    }
+
     private void RequestCorrection()
     {
         if(_grid.CurrentRow?.DataBoundItem is not PaymentRow selected){MessageBox.Show("Sélectionnez un paiement.");return;}
@@ -37,12 +61,19 @@ internal sealed class PaymentForm : StyledForm
         try{_approvals.RequestPayment(_token,new(selected.Record.Id,editor.Amount,editor.Date,editor.Method,editor.Reference,editor.Notes,editor.Reason));MessageBox.Show("Demande transmise à l'administrateur.");}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Demande non enregistrée. Vérifiez qu'aucune demande n'est déjà en attente.");}
     }
+    private PaymentRequest? _pendingPayment;
     private void Add()
     {
         using var editor=new PaymentEditor(_contract);if(editor.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            var receipt=_service.Record(_token,new(Guid.NewGuid().ToString("N"),_contract.Id,editor.Amount,editor.Date,editor.Method,editor.TransactionReference,editor.Notes));
+            var request = PaymentService.Validate(new(_pendingPayment?.OperationId ?? Guid.NewGuid().ToString("N"),
+                _contract.Id,editor.Amount,editor.Date,editor.Method,editor.TransactionReference,editor.Notes));
+            if (_pendingPayment is not null && request != _pendingPayment)
+                request = request with { OperationId = Guid.NewGuid().ToString("N") };
+            _pendingPayment = request;
+            var receipt = _service.Record(_token,request);
+            _pendingPayment = null;
             MessageBox.Show($"Paiement de {receipt.Amount:N0} FCFA enregistré. Nouveau solde : {receipt.NewBalance:N0} FCFA.");
             DialogResult=DialogResult.OK;Close();
         }

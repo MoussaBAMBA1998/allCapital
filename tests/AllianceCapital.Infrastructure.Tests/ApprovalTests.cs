@@ -1,3 +1,4 @@
+using AllianceCapital.Infrastructure.Documents;
 using AllianceCapital.Application.Approvals;
 using AllianceCapital.Application.Clients;
 using AllianceCapital.Application.Contracts;
@@ -23,9 +24,9 @@ public sealed class ApprovalTests:IDisposable
     {
         Directory.CreateDirectory(_dir);_db=new Database(Path.Combine(_dir,"db"));_db.Initialize();var accounts=new AccountService(_db);accounts.Initialize("Administrator-password-1","Secretary-password-2");
         var sessions=new SessionService(accounts);_admin=sessions.Login("admin","Administrator-password-1")!;_standard=sessions.Login("standard","Secretary-password-2")!;
-        var clients=new ClientService(new SqliteClientRepository(_db),sessions);var bikes=new MotorcycleService(new SqliteMotorcycleRepository(_db),sessions);
+        var clients=new ClientService(new SqliteClientRepository(_db),sessions,new SafeDocumentRenderer());var bikes=new MotorcycleService(new SqliteMotorcycleRepository(_db),sessions);
         _contracts=new ContractService(new SqliteContractRepository(_db),sessions);_payments=new PaymentService(new SqlitePaymentRepository(_db),sessions);_approvals=new ApprovalService(new SqliteApprovalRepository(_db),sessions);
-        var client=clients.Create(_standard,new("A","B","70000001","70000002","Ouaga","C","D","70000003","70000004"));var bike=bikes.Create(_standard,new("A","B","TEST",1000,new DateOnly(2027,1,1),null));
+        var client=clients.Create(_standard,new("A","B","70000001","70000002","Ouaga","C","D","70000003","70000004",Cnib:"TEST-CNIB",Location:"12.36,-1.53",Photo:ClientFixture.Photo));var bike=bikes.Create(_standard,new("A","B","TEST",1000,new DateOnly(2027,1,1),null));
         _contract=_contracts.Create(_standard,new(client.Id,bike.Id,1000,new DateOnly(2027,1,1),1,null)).Id;_contracts.Deliver(_standard,_contract,new DateOnly(2027,1,31),"initial");
         _payments.Record(_standard,new("original",_contract,200,new DateOnly(2027,2,1),"Espèces",null,"original"));_payment=Assert.Single(_payments.History(_standard,_contract)).Id;
     }

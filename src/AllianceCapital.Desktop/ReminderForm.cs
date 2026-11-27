@@ -17,15 +17,15 @@ internal sealed class ReminderForm:StyledForm
         _filter.SelectedIndexChanged+=(_,_)=>Display();handle.Click+=(_,_)=>HandleSelected();refresh.Click+=(_,_)=>LoadRows();Shown+=(_,_)=>LoadRows();
     }
     private void LoadRows(){try{_records=_service.List(_token);Display();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les rappels.");}}
-    private void Display(){var today=DateOnly.FromDateTime(DateTime.Today);var rows=_records.Where(r=>_filter.SelectedIndex switch{0=>r.HandledAt is null,1=>r.HandledAt is null&&r.DueDate<today,2=>r.HandledAt is not null,_=>true});_grid.DataSource=rows.Select(r=>new Row(r,today)).ToList();}
+    private void Display(){var today=DateOnly.FromDateTime(DateTime.Today);var rows=_records.Where(r=>_filter.SelectedIndex switch{0=>r.HandledAt is null,1=>r.HandledAt is null&&r.IsRelevant&&r.DueDate<today,2=>r.HandledAt is not null,_=>true});_grid.DataSource=rows.Select(r=>new Row(r,today)).ToList();}
     private void HandleSelected(){var r=(_grid.CurrentRow?.DataBoundItem as Row)?.Record;if(r is null||r.HandledAt is not null){MessageBox.Show("Sélectionnez un rappel à traiter.");return;}
         if(MessageBox.Show($"Confirmer le traitement du rappel du {r.ScheduledDate:d} pour {r.ContractReference} ?","Confirmation",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         try{_service.MarkHandled(_token,r.Id);LoadRows();}catch(Exception){MessageBox.Show("Le rappel n’a pas été traité. Actualisez et réessayez.");}}
     private sealed class Row(ReminderRecord r,DateOnly today)
     {
         [System.ComponentModel.Browsable(false)]public ReminderRecord Record{get;}=r;
-        public long Numéro=>Record.Id;public string Statut=>Record.HandledAt is not null?"Traité":Record.DueDate<today?"En retard":"En attente";
+        public long Numéro=>Record.Id;public string Statut=>Record.HandledAt is not null?"Traité":!Record.IsRelevant?"À traiter (relance close)":Record.DueDate<today?"En retard":"En attente";
         public string Contrat=>Record.ContractReference;public string Client=>Record.Client;public string Téléphone=>Record.Telephone;public string Moto=>Record.Motorcycle;
-        public DateOnly Échéance=>Record.DueDate;public DateOnly PrévuLe=>Record.ScheduledDate;public string Type=>Record.Kind;public long SoldeFCFA=>Record.Remaining;public string TraitéLe=>Record.HandledAt??"—";public string TraitéPar=>Record.HandledBy??"—";
+        public DateOnly Échéance=>Record.DueDate;public DateOnly PrévuLe=>Record.ScheduledDate;public string Type=>Record.Kind;public long ResteFCFA=>Record.Remaining;public string TraitéLe=>Record.HandledAt??"—";public string TraitéPar=>Record.HandledBy??"—";
     }
 }

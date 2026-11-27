@@ -29,7 +29,7 @@ public sealed class Database
         check.Transaction = transaction;
         check.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(check.ExecuteScalar());
-        if (version > 4) throw new InvalidOperationException("La base de données provient d'une version plus récente.");
+        if (version > 7) throw new InvalidOperationException("La base de données provient d'une version plus récente.");
         if (version == 0)
         {
             using var command = connection.CreateCommand();
@@ -58,6 +58,67 @@ public sealed class Database
         {
             using var command = connection.CreateCommand(); command.Transaction = transaction;
             command.CommandText = "ALTER TABLE accounts ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1)); PRAGMA user_version=4;";
+            command.ExecuteNonQuery();
+        }
+        if (version <= 4)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+ALTER TABLE contracts ADD COLUMN kind TEXT NOT NULL DEFAULT 'Historical' CHECK(kind IN ('Historical','Credit','Installment'));
+ALTER TABLE contracts ADD COLUMN initial_amount INTEGER NOT NULL DEFAULT 0 CHECK(
+    (kind='Historical' AND initial_amount=0) OR
+    (kind='Credit' AND typeof(initial_amount)='integer' AND initial_amount BETWEEN 1 AND price AND months BETWEEN 1 AND 12) OR
+    (kind='Installment' AND initial_amount=0 AND months IN (6,12)));
+ALTER TABLE contracts ADD COLUMN first_payment_date TEXT;
+PRAGMA user_version=5;
+""";
+            command.ExecuteNonQuery();
+        }
+        if (version <= 5)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+ALTER TABLE reminders ADD COLUMN due_date TEXT;
+UPDATE reminders SET due_date=CASE kind
+    WHEN 'FifteenDaysBefore' THEN date(scheduled_date,'+15 days')
+    WHEN 'SevenDaysBefore' THEN date(scheduled_date,'+7 days')
+    WHEN 'TwoDaysBefore' THEN date(scheduled_date,'+2 days')
+    WHEN 'DueDate' THEN scheduled_date
+END WHERE kind IN ('FifteenDaysBefore','SevenDaysBefore','TwoDaysBefore','DueDate');
+CREATE TABLE document_handovers (
+ contract_id INTEGER NOT NULL REFERENCES contracts(id),
+ kind TEXT NOT NULL CHECK(kind IN ('TemporaryPlate','DepositReceipt','FinalPlate')),
+ handed_over_date TEXT NOT NULL,
+ PRIMARY KEY(contract_id,kind)
+);
+ALTER TABLE clients ADD COLUMN cnib TEXT;
+ALTER TABLE clients ADD COLUMN map_location TEXT;
+ALTER TABLE clients ADD COLUMN witness_cnib TEXT;
+ALTER TABLE clients ADD COLUMN witness_location TEXT;
+ALTER TABLE clients ADD COLUMN home_photo BLOB;
+ALTER TABLE clients ADD COLUMN home_photo_format TEXT;
+PRAGMA user_version=6;
+""";
+            command.ExecuteNonQuery();
+        }
+        if (version <= 6)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+CREATE TABLE account_recovery (
+ account_id INTEGER PRIMARY KEY REFERENCES accounts(id),
+ phrase_salt BLOB NOT NULL CHECK(length(phrase_salt)=16),
+ phrase_hash BLOB NOT NULL CHECK(length(phrase_hash)=32),
+ phrase_iterations INTEGER NOT NULL CHECK(phrase_iterations>=100000),
+ code_hash BLOB NOT NULL CHECK(length(code_hash)=32),
+ failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK(failed_attempts>=0),
+ retry_after INTEGER NOT NULL DEFAULT 0
+);
+PRAGMA user_version=7;
+""";
             command.ExecuteNonQuery();
         }
         transaction.Commit();

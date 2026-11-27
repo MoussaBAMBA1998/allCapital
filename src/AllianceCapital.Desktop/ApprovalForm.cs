@@ -15,7 +15,7 @@ internal sealed class ApprovalForm : StyledForm
         var top=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true,Padding=new(5)};var details=new Button{Text="Détails",AutoSize=true};var approve=new Button{Text="Approuver",AutoSize=true};var reject=new Button{Text="Rejeter",AutoSize=true};
         top.Controls.AddRange([details,approve,reject]);Controls.Add(_grid);Controls.Add(top);details.Click+=(_,_)=>Details();approve.Click+=(_,_)=>Decide(true);reject.Click+=(_,_)=>Decide(false);Shown+=(_,_)=>RefreshList();
     }
-    private void RefreshList(){try{_grid.DataSource=_service.List(_token).Select(r=>new Row(r)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les demandes.");}}
+    private void RefreshList(){try{_grid.DataSource=_service.List(_token).Where(r=>r.Kind!="ExpenseCorrection").Select(r=>new Row(r)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les demandes.");}}
     private ApprovalRecord? Selected()=> (_grid.CurrentRow?.DataBoundItem as Row)?.Record;
     private void Details(){var record=Selected();if(record is null){MessageBox.Show("Sélectionnez une demande.");return;}using var view=new RequestDetails(record);view.ShowDialog(this);}
     private void Decide(bool approve)

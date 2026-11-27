@@ -22,6 +22,7 @@ public sealed class BackupTests:IDisposable
         // accounts in the same order so actor foreign keys match the v3 fixture.
         Directory.CreateDirectory(_dir);_db=new Database(Path.Combine(_dir,"legacy-v3.db"));_db.Initialize();
         new AccountService(_db).Initialize("Administrator-password-1","Secretary-password-2");
+        LegacySchema.ReturnToV4(_db);
         using(var legacy=_db.Open()){using var c=legacy.CreateCommand();c.CommandText="ALTER TABLE accounts DROP COLUMN must_change_password; PRAGMA user_version=3";c.ExecuteNonQuery();}
         var authDb=new Database(Path.Combine(_dir,"authentication-v4.db"));authDb.Initialize();var accounts=new AccountService(authDb);accounts.Initialize("Administrator-password-1","Secretary-password-2");var sessions=new SessionService(accounts);_admin=sessions.Login("admin","Administrator-password-1")!;_standard=sessions.Login("standard","Secretary-password-2")!;
         using(var db=_db.Open()){using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness_first_name,witness_last_name,witness_phone1,witness_phone2) VALUES('C1','Client','Fictif','1','2','X','C','D','3','4')";cmd.ExecuteNonQuery();}

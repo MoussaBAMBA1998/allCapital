@@ -5,7 +5,7 @@ using AllianceCapital.Infrastructure.Persistence;
 
 namespace AllianceCapital.Infrastructure.Security;
 
-public sealed class AccountService(Database database) : IAccountService
+public sealed partial class AccountService(Database database) : IAccountService, IAdministratorRecovery
 {
     private const int Iterations = 600_000;
     private static readonly byte[] UnknownAccountSalt = SHA256.HashData("AllianceCapital-unknown-login"u8.ToArray())[..16];
@@ -21,6 +21,18 @@ public sealed class AccountService(Database database) : IAccountService
     }
 
     public void Initialize(string administratorPassword, string standardPassword)
+        => InitializeCore("admin",administratorPassword,standardPassword,null);
+
+    public void Initialize(string administratorName,string administratorPassword,string standardPassword,RecoverySetup setup)
+    {
+        administratorName = administratorName.Trim();
+        if (administratorName.Length is <1 or >100 || administratorName.Any(char.IsControl) ||
+            administratorName.Equals("standard",StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Choisissez un nom d’administrateur distinct de « standard » (100 caractères maximum).");
+        InitializeCore(administratorName,administratorPassword,standardPassword,setup);
+    }
+
+    private void InitializeCore(string administratorName,string administratorPassword,string standardPassword,RecoverySetup? setup)
     {
         ValidatePassword(administratorPassword);
         ValidatePassword(standardPassword);
@@ -31,18 +43,23 @@ public sealed class AccountService(Database database) : IAccountService
         check.Transaction = tx;
         check.CommandText = "SELECT COUNT(*) FROM accounts";
         if (Convert.ToInt64(check.ExecuteScalar()) != 0) throw new InvalidOperationException("Les comptes sont déjà initialisés.");
-        Insert("admin", Role.Administrator, administratorPassword);
+        long administratorId = Insert(administratorName, Role.Administrator, administratorPassword);
         Insert("standard", Role.Standard, standardPassword);
+        if (setup is not null)
+        {
+            WriteRecovery(connection,tx,administratorId,setup);
+            AuditCredential(connection,tx,administratorId,"AdministratorRecoveryEnrolled");
+        }
         tx.Commit();
-        void Insert(string username, Role role, string password)
+        long Insert(string username, Role role, string password)
         {
             byte[] salt = RandomNumberGenerator.GetBytes(16);
             using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
-            cmd.CommandText = "INSERT INTO accounts(username,role,salt,password_hash,iterations) VALUES($u,$r,$s,$h,$i)";
+            cmd.CommandText = "INSERT INTO accounts(username,role,salt,password_hash,iterations) VALUES($u,$r,$s,$h,$i); SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("$u", username); cmd.Parameters.AddWithValue("$r", role.ToString());
             cmd.Parameters.AddWithValue("$s", salt); cmd.Parameters.AddWithValue("$h", Hash(password, salt, Iterations));
-            cmd.Parameters.AddWithValue("$i", Iterations); cmd.ExecuteNonQuery();
+            cmd.Parameters.AddWithValue("$i", Iterations); return (long)cmd.ExecuteScalar()!;
         }
     }
 
@@ -85,11 +102,12 @@ public sealed class AccountService(Database database) : IAccountService
         if (accountId <= 0 || currentPassword is null || currentPassword.Length > 256) throw new UnauthorizedAccessException("Mot de passe actuel incorrect.");
         if (string.Equals(currentPassword, newPassword, StringComparison.Ordinal)) throw new ArgumentException("Le nouveau mot de passe doit être différent.");
         using var db = database.Open(); using var tx = db.BeginTransaction(deferred: false); using var cmd = db.CreateCommand(); cmd.Transaction = tx;
-        cmd.CommandText = "SELECT salt,password_hash,iterations FROM accounts WHERE id=$id"; cmd.Parameters.AddWithValue("$id", accountId);
+        cmd.CommandText = "SELECT salt,password_hash,iterations,role FROM accounts WHERE id=$id"; cmd.Parameters.AddWithValue("$id", accountId);
         byte[] salt, expected; int iterations;
         using(var reader=cmd.ExecuteReader())
         {
             if(!reader.Read())throw new UnauthorizedAccessException("Mot de passe actuel incorrect.");
+            if (reader.GetString(3) == Role.Administrator.ToString()) throw new InvalidOperationException("Renouvelez les moyens de récupération avec le mot de passe.");
             salt=(byte[])reader[0];expected=(byte[])reader[1];iterations=reader.GetInt32(2);
         }
         byte[] actual=Hash(currentPassword,salt,iterations);

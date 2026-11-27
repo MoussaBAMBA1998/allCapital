@@ -1,6 +1,6 @@
+using AllianceCapital.Application.Documents;
 using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Clients;
-using AllianceCapital.Application.Expenses;
 using AllianceCapital.Application.Approvals;
 using AllianceCapital.Application.Stock;
 using AllianceCapital.Application.Contracts;
@@ -13,22 +13,40 @@ internal sealed class ClientForm : StyledForm
     private readonly ClientService _clients; private readonly string _token;
     private readonly TextBox _search = new() { Width = 260 };
     private readonly DataGridView _grid = new() { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = true, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, AllowUserToAddRows = false, BackgroundColor = Color.White };
-    public ClientForm(ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, ExpenseService expenses, string token, bool embedded = false)
+    public ClientForm(ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, DocumentService documents, string token, bool embedded = false)
     {
         _clients = clients; _token = token; Text = "Alliance Capital — Clients (version en développement)";
         StartPosition = FormStartPosition.CenterParent; Size = new Size(1050, 700); MinimumSize = new Size(700, 500); Font = new Font("Segoe UI", 10);
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 60, Padding = new Padding(12), WrapContents = false };
-        var find = new Button { Text = "Rechercher", AutoSize = true }; var add = new Button { Text = "Nouveau client", AutoSize = true }; var edit = new Button { Text = "Modifier", AutoSize = true };
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12), WrapContents = true };
+        var find = new Button { Text = "Rechercher", AutoSize = true }; var add = new Button { Text = "Nouveau client", AutoSize = true }; var edit = new Button { Text = "Ouvrir le dossier", AutoSize = true };
         var stock = new Button { Text = "Motos", AutoSize = true }; var sales = new Button { Text = "Contrats", AutoSize = true };
         stock.Click += (_, _) => { using var window = new StockForm(motorcycles, token); window.ShowDialog(this); };
         sales.Click += (_, _) => { using var window = new ContractForm(contracts, clients, motorcycles, payments, approvals, token); window.ShowDialog(this); };
         var review = new Button { Text = "Demandes", AutoSize = true };
         review.Click += (_, _) => { using var window = new ApprovalForm(approvals, token); window.ShowDialog(this); };
-        var costs = new Button { Text = "Dépenses", AutoSize = true };
-        costs.Click += (_, _) => { using var window = new ExpenseForm(expenses, motorcycles, contracts, approvals, token); window.ShowDialog(this); };
         if(embedded) top.Controls.AddRange([_search, find, add, edit]);
-        else top.Controls.AddRange([_search, find, add, edit, stock, sales, review, costs]); Controls.Add(_grid); Controls.Add(top);
-        find.Click += (_, _) => RefreshList(); add.Click += (_, _) => Edit(null); edit.Click += (_, _) => { if (_grid.CurrentRow?.DataBoundItem is ClientRow selected) Edit(selected); else MessageBox.Show("Sélectionnez un client à modifier."); };
+        else top.Controls.AddRange([_search, find, add, edit, stock, sales, review]); Controls.Add(_grid); Controls.Add(top);
+        find.Click += (_, _) => RefreshList(); add.Click += (_, _) => Create(); edit.Click += (_, _) => OpenDossier();
+        _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) OpenDossier(); };
+        _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        _grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        _grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCellsExceptHeaders;
+
+        void OpenDossier()
+        {
+            if (_grid.CurrentRow?.DataBoundItem is not ClientRow selected)
+            {
+                MessageBox.Show("Sélectionnez un client.");
+                return;
+            }
+            try
+            {
+                using var folder = new ClientDossier(clients,contracts,payments,approvals,documents,token,selected.Record);
+                folder.ShowDialog(this);
+                RefreshList();
+            }
+            catch (Exception) { MessageBox.Show("Impossible d’ouvrir le dossier."); }
+        }
         Shown += (_, _) => RefreshList();
     }
     private void RefreshList()
@@ -37,15 +55,14 @@ internal sealed class ClientForm : StyledForm
         catch (UnauthorizedAccessException) { MessageBox.Show("Session expirée. Reconnectez-vous."); Close(); }
         catch (Exception) { MessageBox.Show("Impossible de charger les clients."); }
     }
-    private void Edit(ClientRow? row)
+    private void Create()
     {
-        using var form = new ClientEditor(row?.Record?.Details);
+        using var form = new ClientEditor(null);
         while (form.ShowDialog(this) == DialogResult.OK)
         {
             try
             {
-                if (row is null) _clients.Create(_token, form.Value);
-                else _clients.Update(_token, row.Record.Id, form.Value);
+                _clients.Create(_token, form.Value);
                 RefreshList(); return;
             }
             catch (ArgumentException ex) { MessageBox.Show(ex.Message); }
@@ -65,9 +82,11 @@ internal sealed class ClientEditor : StyledForm
 {
     private readonly TextBox[] _fields = Enumerable.Range(0, 9).Select(_ => new TextBox { Dock = DockStyle.Top }).ToArray();
     private readonly Dictionary<int, ComboBox> _countries = new();
+    private readonly TextBox _cnib = new(), _location = new(), _witnessCnib = new(), _witnessLocation = new();
+    private ClientPhoto? _photo;
     private string Country(int index) => ((InternationalTelephone.Country)_countries[index].SelectedItem!).Region;
     public ClientInput Value => new(_fields[0].Text, _fields[1].Text, _fields[2].Text, _fields[3].Text, _fields[4].Text, _fields[5].Text, _fields[6].Text, _fields[7].Text, _fields[8].Text,
-        Country(2), Country(3), Country(7), Country(8));
+        Country(2), Country(3), Country(7), Country(8),_cnib.Text,_location.Text,_witnessCnib.Text,_witnessLocation.Text,_photo);
     public ClientEditor(ClientInput? input)
     {
         Text = "Fiche client et témoin"; Size = new Size(500, 700); MinimumSize = new Size(400, 400); StartPosition = FormStartPosition.CenterParent;
@@ -99,6 +118,34 @@ internal sealed class ClientEditor : StyledForm
             else panel.Controls.Add(field, 0, i * 2 + 1);
             field.Enter += (_, _) => panel.ScrollControlIntoView(field);
         }
+        void ExtraField(string label, TextBox field, string? initial)
+        {
+            field.Text = initial ?? "";
+            panel.Controls.Add(new Label { Text=label,AutoSize=true });
+            panel.Controls.Add(field);
+        }
+        ExtraField("CNIB du client",_cnib,input?.Cnib);
+        ExtraField("Localisation du client (lien ou coordonnées)",_location,input?.Location);
+        ExtraField("CNIB du témoin (facultative)",_witnessCnib,input?.WitnessCnib);
+        ExtraField("Localisation du témoin (facultative)",_witnessLocation,input?.WitnessLocation);
+        var photo = new Button { Text="Choisir la photo du domicile",AutoSize=true };
+        var photoStatus = new Label { Text=input is null ? "Photo obligatoire" : "La photo existante est conservée",AutoSize=true };
+        panel.Controls.Add(photo); panel.Controls.Add(photoStatus);
+        photo.Click += (_, _) =>
+        {
+            using var dialog = new OpenFileDialog { Filter="Images JPEG et PNG|*.jpg;*.jpeg;*.png",CheckFileExists=true };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                using var stream = File.OpenRead(dialog.FileName);
+                AllianceCapital.Application.Documents.DocumentService.ValidateContentLength(stream.Length);
+                var bytes = new byte[(int)stream.Length];
+                stream.ReadExactly(bytes);
+                _photo = new(Path.GetExtension(dialog.FileName),bytes);
+                photoStatus.Text = "Photo sélectionnée";
+            }
+            catch (Exception) { MessageBox.Show("Impossible de lire cette photo. Taille maximale : 20 Mo."); }
+        };
         var originalNames = input is null ? null : new Dictionary<int, string> { [0]=input.FirstName, [1]=input.LastName, [5]=input.WitnessFirstName, [6]=input.WitnessLastName };
         var originalPhones = input is null ? null : new Dictionary<int, string> { [2]=input.Phone1, [3]=input.Phone2, [7]=input.WitnessPhone1, [8]=input.WitnessPhone2 };
         var originalRegions = _countries.ToDictionary(pair => pair.Key, pair => Country(pair.Key));
@@ -130,6 +177,12 @@ internal sealed class ClientEditor : StyledForm
                 if (message.Length > 0 && firstInvalid is null) firstInvalid = _fields[i];
             }
             if (firstInvalid is not null) { panel.ScrollControlIntoView(firstInvalid); firstInvalid.Focus(); return; }
+            if (input is null && (_photo is null || string.IsNullOrWhiteSpace(_cnib.Text) || string.IsNullOrWhiteSpace(_location.Text)))
+            {
+                MessageBox.Show("Renseignez la CNIB, la localisation et la photo du domicile.");
+                panel.ScrollControlIntoView(_cnib);
+                return;
+            }
             DialogResult = DialogResult.OK; Close();
         };
         actions.Controls.Add(save); AcceptButton = save;

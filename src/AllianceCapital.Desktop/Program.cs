@@ -3,8 +3,6 @@ using AllianceCapital.Infrastructure.Documents;
 using AllianceCapital.Application.Reminders;
 using AllianceCapital.Infrastructure.Reminders;
 using AllianceCapital.Application.Clients;
-using AllianceCapital.Application.Expenses;
-using AllianceCapital.Infrastructure.Expenses;
 using AllianceCapital.Application.Approvals;
 using AllianceCapital.Infrastructure.Approvals;
 using AllianceCapital.Application.Contracts;
@@ -53,15 +51,15 @@ internal static class Program
             database.Initialize();
             var accounts = new AccountService(database);
             var sessions = new SessionService(accounts);
-            var clients = new ClientService(new SqliteClientRepository(database), sessions);
+            var renderer = new SafeDocumentRenderer();
+            var clients = new ClientService(new SqliteClientRepository(database), sessions, renderer);
             var motorcycles = new MotorcycleService(new SqliteMotorcycleRepository(database), sessions);
             var contracts = new ContractService(new SqliteContractRepository(database), sessions);
             var payments = new PaymentService(new SqlitePaymentRepository(database), sessions);
             var approvals = new ApprovalService(new SqliteApprovalRepository(database), sessions);
             var reminders = new ReminderService(new SqliteReminderRepository(database), sessions);
-            var documents = new DocumentService(new SqliteDocumentRepository(database, directory), new SafeDocumentRenderer(), sessions);
-            var expenses = new ExpenseService(new SqliteExpenseRepository(database), sessions);
-            System.Windows.Forms.Application.Run(new LoginForm(accounts, sessions, clients, motorcycles, contracts, payments, approvals, expenses, reminders, documents));
+            var documents = new DocumentService(new SqliteDocumentRepository(database, directory), renderer, sessions);
+            System.Windows.Forms.Application.Run(new LoginForm(accounts, sessions, clients, motorcycles, contracts, payments, approvals, reminders, documents));
         }
         catch (Exception)
         {

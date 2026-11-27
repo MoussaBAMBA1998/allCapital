@@ -24,12 +24,13 @@ public sealed class DatabaseTests : IDisposable
         Assert.True(_db.VerifyIntegrity());
         using var db = _db.Open();
         using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA user_version";
-        Assert.Equal(4L, (long)cmd.ExecuteScalar()!);
+        Assert.Equal(7L, (long)cmd.ExecuteScalar()!);
     }
 
     [Fact]
     public void VersionOneMigratesWithoutDeletingExistingRecords()
     {
+        LegacySchema.ReturnToV4(_db);
         using(var db=_db.Open()) { using var cmd=db.CreateCommand();
             cmd.CommandText="INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness_first_name,witness_last_name,witness_phone1,witness_phone2) VALUES('OLD','A','B','1','2','X','C','D','3','4'); ALTER TABLE accounts DROP COLUMN must_change_password; DROP TRIGGER expense_no_update; DROP TRIGGER expense_no_delete; DROP TABLE expense_corrections; DROP INDEX ux_pending_correction; DROP TRIGGER reversal_no_update; DROP TRIGGER reversal_no_delete; PRAGMA user_version=1;";
             cmd.ExecuteNonQuery(); }
@@ -40,9 +41,52 @@ public sealed class DatabaseTests : IDisposable
     public void VersionThreeMigrationPreservesAccountCredentialsAndCustomerData()
     {
         var accounts=new AccountService(_db);accounts.Initialize("Administrator-password-1","Secretary-password-2");
+        LegacySchema.ReturnToV4(_db);
         using(var db=_db.Open()){using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness_first_name,witness_last_name,witness_phone1,witness_phone2) VALUES('ORIGINAL','A','B','1','2','X','C','D','3','4'); ALTER TABLE accounts DROP COLUMN must_change_password; PRAGMA user_version=3";cmd.ExecuteNonQuery();}
         _db.Initialize();Assert.NotNull(accounts.Authenticate("standard","Secretary-password-2"));Assert.False(accounts.Authenticate("standard","Secretary-password-2")!.MustChangePassword);
         using var check=_db.Open();using var query=check.CreateCommand();query.CommandText="SELECT COUNT(*) FROM clients WHERE reference='ORIGINAL' AND phone1='1'";Assert.Equal(1L,(long)query.ExecuteScalar()!);Assert.True(_db.VerifyIntegrity());
+    }
+
+    [Fact]
+    public void VersionFourMigrationPreservesLegacyContractPaymentExpenseAndReminder()
+    {
+        LegacySchema.ReturnToV4(_db);
+        using(var db = _db.Open())
+        using(var cmd = db.CreateCommand())
+        {
+            cmd.CommandText = """
+INSERT INTO accounts(username,role,salt,password_hash,iterations) VALUES('standard','Standard',zeroblob(16),zeroblob(32),600000);
+INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness_first_name,witness_last_name,witness_phone1,witness_phone2)
+VALUES('LEGACY','A','B','1','2','X','C','D','3','4');
+INSERT INTO motorcycles(brand,model,chassis,reference_price,stock_date,status) VALUES('A','B','C',100,'2024-01-01','Delivered');
+INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months,delivery_date)
+VALUES('LEGACY-CON',1,1,100,'2024-01-01',24,'2024-01-02');
+INSERT INTO payments(reference,operation_id,contract_id,amount,payment_date,method,created_by,created_at)
+VALUES('PAY','OP',1,25,'2024-01-02','Espèces',1,'2024-01-02');
+INSERT INTO expenses(expense_date,category,amount,description,contract_id) VALUES('2024-01-03','X',10,'legacy',1);
+INSERT INTO reminders(contract_id,kind,scheduled_date,handled_at,handled_by)
+VALUES(1,'TwoDaysBefore','2025-12-31','2026-01-01',1);
+""";
+            cmd.ExecuteNonQuery();
+        }
+        _db.Initialize();
+        Assert.True(_db.VerifyIntegrity());
+        using var check = _db.Open();
+        using var query = check.CreateCommand();
+        query.CommandText = """
+SELECT c.kind,c.months,p.amount,e.amount,r.due_date,r.handled_by,cl.cnib
+FROM contracts c JOIN payments p ON p.contract_id=c.id JOIN expenses e ON e.contract_id=c.id
+JOIN reminders r ON r.contract_id=c.id JOIN clients cl ON cl.id=c.client_id
+""";
+        using var row = query.ExecuteReader();
+        Assert.True(row.Read());
+        Assert.Equal("Historical",row.GetString(0));
+        Assert.Equal(24,row.GetInt64(1));
+        Assert.Equal(25,row.GetInt64(2));
+        Assert.Equal(10,row.GetInt64(3));
+        Assert.Equal("2026-01-02",row.GetString(4));
+        Assert.Equal(1,row.GetInt64(5));
+        Assert.True(row.IsDBNull(6));
     }
 
     [Fact]

@@ -3,12 +3,16 @@ using AllianceCapital.Domain.Contracts;
 
 namespace AllianceCapital.Application.Contracts;
 
-public sealed record ContractInput(long ClientId, long MotorcycleId, long Price, DateOnly ContractDate, int Months, string? Terms);
+public sealed record ContractInput(long ClientId, long MotorcycleId, long Price, DateOnly ContractDate, int Months, string? Terms,
+    ContractKind Kind = ContractKind.Historical, long InitialAmount = 0);
 public sealed record ContractRecord(long Id, string Reference, long ClientId, string ClientName, long MotorcycleId, string MotorcycleName,
-    long Price, long Paid, DateOnly ContractDate, int Months, string? Terms, DateOnly? DeliveryDate, bool Cancelled, string? DeliveryNotes)
+    long Price, long Paid, DateOnly ContractDate, int Months, string? Terms, DateOnly? DeliveryDate, bool Cancelled, string? DeliveryNotes,
+    ContractKind Kind = ContractKind.Historical, long InitialAmount = 0, DateOnly? FirstPaymentDate = null)
 {
     public long Remaining => checked(Price-Paid);
-    public DateOnly? DueDate => DeliveryDate is null ? null : ContractRules.DueDate(DeliveryDate.Value, Months);
+    public DateOnly? DueDate => Kind == ContractKind.Historical
+        ? DeliveryDate?.AddMonths(Months)
+        : FirstPaymentDate?.AddDays(checked(30 * Months));
     public string Status => Cancelled ? "Annulé" : Remaining == 0 ? "Soldé" : "Actif";
 }
 public interface IContractRepository
@@ -30,7 +34,16 @@ public sealed class ContractService(IContractRepository repository, SessionServi
         ArgumentNullException.ThrowIfNull(input);
         if(input.ClientId<=0 || input.MotorcycleId<=0 || input.Price<=0 || input.Months<=0 || input.Months>1200 || input.Terms?.Length>4000)
             throw new ArgumentException("Client, moto, prix entier positif et durée de 1 à 1200 mois sont obligatoires ; conditions : 4000 caractères maximum.");
-        try { _ = ContractRules.DueDate(input.ContractDate,input.Months); }
+        if (!Enum.IsDefined(input.Kind) ||
+            (input.Kind == ContractKind.Credit && (input.Months > 12 || input.InitialAmount <= 0 || input.InitialAmount > input.Price)) ||
+            (input.Kind != ContractKind.Credit && input.InitialAmount != 0) ||
+            (input.Kind == ContractKind.Installment && input.Months is not (6 or 12)))
+            throw new ArgumentException("Crédit : 1 à 12 mois et somme initiale positive au plus égale au prix. Tempérament : 6 ou 12 mois.");
+        try
+        {
+            if (input.Kind == ContractKind.Historical) _ = ContractRules.DueDate(input.ContractDate,input.Months);
+            else _ = input.ContractDate.AddDays(30 * input.Months);
+        }
         catch(ArgumentOutOfRangeException){ throw new ArgumentException("La durée ne permet pas de calculer une échéance valide à partir de la date du contrat."); }
         return input with { Terms=input.Terms?.Trim() };
     }

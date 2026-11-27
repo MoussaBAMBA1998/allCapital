@@ -72,10 +72,11 @@ INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,mont
     }
 
     [Fact]
-    public void DuplicateOperationRollsBackWithoutAdditionalAudit()
+    public void DuplicateOperationReplaysWithoutAdditionalAudit()
     {
-        _service.Record(_actor, Request("op1", 100));
-        Assert.Throws<SqliteException>(() => _service.Record(_actor, Request("op1", 100)));
+        var receipt = _service.Record(_actor, Request("op1",100));
+        Assert.Equal(receipt,_service.Record(_actor,Request("op1",100)));
+        Assert.Throws<InvalidOperationException>(()=>_service.Record(_actor,Request("op1",101)));
         Assert.Equal(1, Count("payments")); Assert.Equal(1, Count("audit_events"));
     }
     [Fact]

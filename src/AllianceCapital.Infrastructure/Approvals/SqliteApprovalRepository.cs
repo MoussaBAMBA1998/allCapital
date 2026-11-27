@@ -99,6 +99,28 @@ FROM payments p JOIN contracts c ON c.id=p.contract_id WHERE p.id=$id
             old=r.GetInt64(1);price=r.GetInt64(2);paid=r.GetInt64(5);
         }
         PaymentRules.ValidateNewPayment(price,checked(paid-old),p.Amount);
+        cmd.Parameters.Clear();
+        cmd.CommandText = """
+SELECT c.kind,c.initial_amount,c.contract_date,c.delivery_date,
+COALESCE((SELECT SUM(other.amount) FROM payments other
+ WHERE other.contract_id=c.id AND other.id<>p.id AND other.payment_date<=c.delivery_date
+ AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=other.id)),0)
+FROM payments p JOIN contracts c ON c.id=p.contract_id WHERE p.id=$id
+""";
+        cmd.Parameters.AddWithValue("$id",paymentId);
+        using (var row = cmd.ExecuteReader())
+        {
+            if (!row.Read()) throw new InvalidOperationException("Paiement introuvable.");
+            var kind = Enum.Parse<ContractKind>(row.GetString(0));
+            if (kind != ContractKind.Historical && string.CompareOrdinal(p.Date,row.GetString(2)) < 0)
+                throw new InvalidOperationException("Le paiement ne peut pas précéder le contrat.");
+            if (kind != ContractKind.Historical && !row.IsDBNull(3))
+            {
+                long atDelivery = checked(row.GetInt64(4) + (string.CompareOrdinal(p.Date,row.GetString(3)) <= 0 ? p.Amount : 0));
+                if (atDelivery < ContractRules.RequiredForDelivery(kind,price,row.GetInt64(1)))
+                    throw new InvalidOperationException("Cette correction rendrait la remise irrégulière.");
+            }
+        }
         cmd.Parameters.Clear();cmd.CommandText="INSERT INTO payment_reversals(payment_id,approved_by,reason,created_at) VALUES($id,$actor,$reason,$time)";
         cmd.Parameters.AddWithValue("$id",paymentId);cmd.Parameters.AddWithValue("$actor",actor);cmd.Parameters.AddWithValue("$reason",requestReason);cmd.Parameters.AddWithValue("$time",Now());cmd.ExecuteNonQuery();
         string newReference="PAY-"+Guid.NewGuid().ToString("N").ToUpperInvariant();
@@ -110,11 +132,20 @@ VALUES($ref,$op,$contract,$amount,$date,$method,$transaction,$notes,$actor,$time
     }
     private static void ApplyDelivery(SqliteConnection db,SqliteTransaction tx,long id,DeliveryProposal p,long requestId,long actor)
     {
-        using var cmd=db.CreateCommand();cmd.Transaction=tx;cmd.CommandText="SELECT delivery_date,delivery_notes,contract_date,months,cancelled FROM contracts WHERE id=$id";cmd.Parameters.AddWithValue("$id",id);
+        using var cmd=db.CreateCommand();cmd.Transaction=tx;cmd.CommandText="""
+SELECT delivery_date,delivery_notes,contract_date,months,cancelled,kind,price,initial_amount,
+COALESCE((SELECT SUM(p.amount) FROM payments p
+ WHERE p.contract_id=contracts.id AND p.payment_date<=$date
+ AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)),0)
+FROM contracts WHERE id=$id
+""";cmd.Parameters.AddWithValue("$id",id);cmd.Parameters.AddWithValue("$date",p.Date);
         using(var r=cmd.ExecuteReader())
         {
             if(!r.Read()||r.IsDBNull(0)||r.GetInt64(4)!=0||r.GetString(0)!=p.OldDate||(r.IsDBNull(1)?null:r.GetString(1))!=p.OldNotes)throw new InvalidOperationException("La remise a changé depuis la demande.");
             var date=DateOnly.ParseExact(p.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture);if(date<DateOnly.ParseExact(r.GetString(2),"yyyy-MM-dd",CultureInfo.InvariantCulture))throw new InvalidOperationException("La remise ne peut pas précéder le contrat.");_=ContractRules.DueDate(date,r.GetInt32(3));
+            var kind = Enum.Parse<ContractKind>(r.GetString(5));
+            if (r.GetInt64(8) < ContractRules.RequiredForDelivery(kind,r.GetInt64(6),r.GetInt64(7)))
+                throw new InvalidOperationException("La condition de paiement n’était pas remplie à cette date.");
         }
         cmd.Parameters.Clear();cmd.CommandText="UPDATE contracts SET delivery_date=$date,delivery_notes=$notes WHERE id=$id AND cancelled=0";cmd.Parameters.AddWithValue("$date",p.Date);cmd.Parameters.AddWithValue("$notes",(object?)p.Notes??DBNull.Value);cmd.Parameters.AddWithValue("$id",id);
         if(cmd.ExecuteNonQuery()!=1)throw new InvalidOperationException("Correction de remise impossible.");

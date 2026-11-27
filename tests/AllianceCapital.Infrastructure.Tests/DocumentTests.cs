@@ -16,7 +16,7 @@ public sealed class DocumentTests:IDisposable
         using(var db=_db.Open()){using var c=db.CreateCommand();c.CommandText="""
 INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness_first_name,witness_last_name,witness_phone1,witness_phone2) VALUES('C','A','B','1','2','X','C','D','3','4');
 INSERT INTO motorcycles(brand,model,chassis,reference_price,stock_date,status) VALUES('A','B','CH',100,'2027-01-01','Available');
-INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months) VALUES('CON',1,1,100,'2027-01-01',1);
+INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months) VALUES('CON',1,1,100,'2024-01-01',1);
 """;c.ExecuteNonQuery();}
         _service=new DocumentService(new SqliteDocumentRepository(_db,_dir),new SafeDocumentRenderer(),sessions);
     }
@@ -30,6 +30,31 @@ INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,mont
         byte[] bytes=name.EndsWith(".pdf")?Pdf():Image(name.EndsWith(".png")?SKEncodedImageFormat.Png:SKEncodedImageFormat.Jpeg);
         var r=_service.Import(_standard,Input(name),bytes);var preview=_service.Preview(_standard,r.Id);Assert.Equal(1,preview.Pages);Assert.True(preview.Png.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}));Assert.True(r.HandedOver);Assert.Equal("note",r.Notes);
     }
+    [Fact]
+    public void StructuredHandoversAreIndependentAndPreserveImportedFiles()
+    {
+        var imported = _service.Import(_standard,Input("legacy.png"),Image(SKEncodedImageFormat.Png));
+        Assert.Empty(_service.Handovers(_standard,1));
+        var date = new DateOnly(2024,3,4);
+        _service.SaveHandovers(_standard,1,new Dictionary<HandoverKind,DateOnly?>
+        {
+            [HandoverKind.TemporaryPlate] = date,
+            [HandoverKind.DepositReceipt] = date.AddDays(1),
+            [HandoverKind.FinalPlate] = null
+        });
+        var status = _service.Handovers(_standard,1).ToDictionary(x=>x.Kind,x=>x.Date);
+        Assert.Equal(date,status[HandoverKind.TemporaryPlate]);
+        Assert.Equal(date.AddDays(1),status[HandoverKind.DepositReceipt]);
+        Assert.False(status.ContainsKey(HandoverKind.FinalPlate));
+        Assert.Throws<ArgumentException>(()=>_service.SaveHandovers(_standard,1,new Dictionary<HandoverKind,DateOnly?>
+        {
+            [HandoverKind.TemporaryPlate] = date.AddDays(3),
+            [HandoverKind.FinalPlate] = new DateOnly(2023,1,1)
+        }));
+        Assert.Equal(date,_service.Handovers(_standard,1).Single(x=>x.Kind==HandoverKind.TemporaryPlate).Date);
+        Assert.NotEmpty(_service.Preview(_standard,imported.Id).Png);
+    }
+
     [Fact]public void MultiplePagesCanBePreviewedWithoutOpeningTheOriginal()
     {
         using var stream=new MemoryStream();using(var pdf=SKDocument.CreatePdf(stream)){var p1=pdf.BeginPage(100,150);p1.DrawColor(SKColors.White);pdf.EndPage();var p2=pdf.BeginPage(200,100);p2.DrawColor(SKColors.AliceBlue);pdf.EndPage();pdf.Close();}

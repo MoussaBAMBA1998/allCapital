@@ -16,8 +16,14 @@ public sealed class PasswordChangeTests:IDisposable
     public void BothRolesCanChangeOwnPasswordAndSessionsAreRevoked(string user,string old)
     {
         var one=_sessions.Login(user,old)!;var two=_sessions.Login(user,old)!;const string fresh="New-password-2027!";
-        _sessions.ChangeOwnPassword(one,old,fresh,fresh);Assert.Throws<UnauthorizedAccessException>(()=>_sessions.RequireDaily(one));Assert.Throws<UnauthorizedAccessException>(()=>_sessions.RequireDaily(two));Assert.Null(_sessions.Login(user,old));Assert.NotNull(_sessions.Login(user,fresh));
-        using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="SELECT action,details FROM audit_events WHERE action='PasswordChanged'";using var r=c.ExecuteReader();Assert.True(r.Read());Assert.Equal("{}",r.GetString(1));Assert.False(r.Read());
+        if (user == "admin")
+        {
+            Assert.Throws<InvalidOperationException>(()=>_sessions.ChangeOwnPassword(one,old,fresh,fresh));
+            _sessions.RenewAdministrator(one,old,fresh,RecoverySetup.Generate("Phrase de test"));
+        }
+        else _sessions.ChangeOwnPassword(one,old,fresh,fresh);
+        Assert.Throws<UnauthorizedAccessException>(()=>_sessions.RequireDaily(one));Assert.Throws<UnauthorizedAccessException>(()=>_sessions.RequireDaily(two));Assert.Null(_sessions.Login(user,old));Assert.NotNull(_sessions.Login(user,fresh));
+        using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="SELECT action,details FROM audit_events WHERE action IN ('PasswordChanged','AdministratorPasswordChanged')";using var r=c.ExecuteReader();Assert.True(r.Read());Assert.Equal("{}",r.GetString(1));Assert.False(r.Read());
     }
     [Fact]public void PasswordChangeInvalidatesOtherSessionServiceInstances()
     {
@@ -82,7 +88,7 @@ public sealed class PasswordChangeTests:IDisposable
     [Fact]public void RevokedAdministratorAndOversizedPasswordCannotBeUsed()
     {
         var stale=_sessions.Login("admin","Administrator-password-1")!;var fresh=_sessions.Login("admin","Administrator-password-1")!;
-        _sessions.ChangeOwnPassword(fresh,"Administrator-password-1","Changed-admin-password-2027!","Changed-admin-password-2027!");
+        _sessions.RenewAdministrator(fresh,"Administrator-password-1","Changed-admin-password-2027!",RecoverySetup.Generate("Phrase de test"));
         Assert.Throws<UnauthorizedAccessException>(()=>_sessions.ResetOtherPassword(stale,"Administrator-password-1","standard","Temporary-password-2027!","Temporary-password-2027!"));
         Assert.Null(_sessions.Login("admin",new string('x',257)));
         Assert.NotNull(_sessions.Login("standard","Secretary-password-2"));

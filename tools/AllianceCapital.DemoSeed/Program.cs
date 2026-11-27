@@ -1,3 +1,4 @@
+using AllianceCapital.Infrastructure.Documents;
 using AllianceCapital.Application.Clients;
 using AllianceCapital.Application.Contracts;
 using AllianceCapital.Application.Payments;
@@ -16,13 +17,15 @@ if(File.Exists(path)){Console.Error.WriteLine("Refusing to overwrite an existing
 var db=new Database(path);db.Initialize();var accounts=new AccountService(db);
 accounts.Initialize("Test-Admin-2027!","Test-Standard-2027!");
 var sessions=new SessionService(accounts);var token=sessions.Login("admin","Test-Admin-2027!")!;
-var clients=new ClientService(new SqliteClientRepository(db),sessions);
+var clients=new ClientService(new SqliteClientRepository(db),sessions,new SafeDocumentRenderer());
 var bikes=new MotorcycleService(new SqliteMotorcycleRepository(db),sessions);
 var contracts=new ContractService(new SqliteContractRepository(db),sessions);
 var payments=new PaymentService(new SqlitePaymentRepository(db),sessions);
 var today=DateOnly.FromDateTime(DateTime.Today);
-var c1=clients.Create(token,new("Awa","Exemple","0700000001","0700000002","Ouagadougou — données fictives","Moussa","Exemple","0700000003","0700000004"));
-var c2=clients.Create(token,new("Idrissa","Démonstration","0700000011","0700000012","Bobo-Dioulasso — données fictives","Mariam","Démonstration","0700000013","0700000014"));
+var photo = new ClientPhoto(".png",Convert.FromBase64String(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg=="));
+var c1=clients.Create(token,new("Awa","Exemple","70000001","70000002","Ouagadougou — données fictives","Moussa","Exemple","70000003","70000004",Cnib:"DEMO-01",Location:"12.36,-1.53",Photo:photo));
+var c2=clients.Create(token,new("Idrissa","Démonstration","70000011","70000012","Bobo-Dioulasso — données fictives","Mariam","Démonstration","70000013","70000014",Cnib:"DEMO-02",Location:"11.18,-4.30",Photo:photo));
 var m1=bikes.Create(token,new("Honda","CG démo","DEMO-CHASSIS-001",850000,today.AddMonths(-2),"Donnée fictive"));
 var m2=bikes.Create(token,new("Yamaha","YBR démo","DEMO-CHASSIS-002",750000,today.AddMonths(-1),"Donnée fictive"));
 bikes.Create(token,new("Suzuki","AX démo","DEMO-CHASSIS-003",650000,today,"Disponible pour essai"));

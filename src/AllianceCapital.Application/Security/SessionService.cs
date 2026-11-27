@@ -18,10 +18,10 @@ public sealed class SessionService(IAccountService accounts, TimeProvider? clock
     // keep a wall-clock adjustment from extending the pause indefinitely.
     private readonly Dictionary<string, FailureState> _failures = new(StringComparer.Ordinal);
     private sealed record FailureState(int Count, long First, long? BlockedAt);
-    private static string LoginBucket(string? username)
+    private string LoginBucket(string? username)
     {
         var name=(username??"").Trim();
-        if (name.Equals("admin",StringComparison.OrdinalIgnoreCase)) return "admin";
+        if (name.Equals((accounts as IAdministratorRecovery)?.AdministratorUsername() ?? "admin",StringComparison.OrdinalIgnoreCase)) return "admin";
         if (name.Equals("standard",StringComparison.OrdinalIgnoreCase)) return "standard";
         return "other";
     }
@@ -73,6 +73,19 @@ public sealed class SessionService(IAccountService accounts, TimeProvider? clock
             accounts.ChangeOwnPassword(actor.Id, currentPassword, newPassword);
             foreach (var pair in _sessions)
                 if (pair.Value.Identity.Id == actor.Id) _sessions.TryRemove(pair.Key, out _);
+        }
+    }
+
+    public bool IsAdministrator(string token) => Require(token,administrator:false,allowPasswordChange:true).Role == Role.Administrator;
+
+    public void RenewAdministrator(string token,string currentPassword,string newPassword,RecoverySetup setup)
+    {
+        lock (_credentialsGate)
+        {
+            var actor = Require(token,administrator:true,allowPasswordChange:true);
+            ((IAdministratorRecovery)accounts).Renew(actor,currentPassword,newPassword,setup);
+            foreach (var pair in _sessions)
+                if (pair.Value.Identity.Id == actor.Id) _sessions.TryRemove(pair.Key,out _);
         }
     }
 
