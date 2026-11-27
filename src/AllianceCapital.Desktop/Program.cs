@@ -29,25 +29,17 @@ internal static class Program
 #if ALLIANCE_DEMO
             using var demoMutex = new Mutex(true, @"Local\AllianceCapitalV1DocumentsDemoSingleInstance", out bool ownsMutex);
             if (!ownsMutex) { MessageBox.Show("Fermez d'abord l'autre instance de test.", "Alliance Capital — TEST"); return; }
-            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AllianceCapital-V1-DOCUMENTS-TEST");
-            Directory.CreateDirectory(directory);
-            string dbPath = Path.Combine(directory, "alliancecapital.db");
+            string directory = DemoProfile.ResolveDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            using var demoLease = DemoProfile.Acquire(directory);
             bool reset = args.Contains("--reset-demo", StringComparer.Ordinal);
-            if (reset && MessageBox.Show("Effacer les données de test et restaurer l'échantillon fictif ? Les modifications de test seront perdues. Les données de développement ne seront pas touchées.", "Réinitialisation TEST", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            if (reset || !File.Exists(dbPath))
-            {
-                string seed = Path.Combine(AppContext.BaseDirectory, "testdata", "sample.db");
-                if (!File.Exists(seed)) throw new FileNotFoundException("Base de démonstration introuvable.");
-                string staged = Path.Combine(directory, "sample-new.tmp");
-                File.Copy(seed, staged, true);
-                foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
-                    if (File.Exists(dbPath + suffix)) File.Delete(dbPath + suffix);
-                File.Move(staged, dbPath, true);
-            }
+            if (reset && MessageBox.Show("Archiver les données TEST actuelles et démarrer une nouvelle démonstration fictive ?",
+                    "Réinitialisation TEST", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            string dbPath = DemoProfile.Prepare(directory,reset);
 #else
             string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AllianceCapital");
+            string dbPath = Path.Combine(directory, "alliancecapital.db");
 #endif
-            var database = new Database(Path.Combine(directory, "alliancecapital.db"));
+            var database = new Database(dbPath);
             database.Initialize();
             var accounts = new AccountService(database);
             var sessions = new SessionService(accounts);

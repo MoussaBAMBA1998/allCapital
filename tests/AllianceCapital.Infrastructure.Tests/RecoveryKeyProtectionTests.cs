@@ -5,7 +5,7 @@ namespace AllianceCapital.Infrastructure.Tests;
 
 public sealed class WindowsFactAttribute : FactAttribute
 {
-    public WindowsFactAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Requires actual Windows DPAPI"; }
+    public WindowsFactAttribute() { if (!OperatingSystem.IsWindows()) Skip = "Requires Windows"; }
 }
 
 public sealed class RecoveryKeyProtectionTests

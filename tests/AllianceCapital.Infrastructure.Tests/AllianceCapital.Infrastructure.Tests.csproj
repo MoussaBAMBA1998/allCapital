@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AllianceCapital.Infrastructure\AllianceCapital.Infrastructure.csproj" />
+    <Compile Include="../../src/AllianceCapital.Desktop/DemoProfile.cs" Link="DemoProfile.cs" />
+    <Compile Include="../../tools/AllianceCapital.DemoSeed/DemoSeed.cs" Link="DemoSeed.cs" />
   </ItemGroup>
 
 </Project>

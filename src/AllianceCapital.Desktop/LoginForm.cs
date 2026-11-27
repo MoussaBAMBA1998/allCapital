@@ -36,6 +36,9 @@ internal sealed class LoginForm : StyledForm
         _accounts = accounts; _sessions = sessions; _clients = clients; _motorcycles = motorcycles; _contracts = contracts; _payments = payments; _approvals = approvals;  _reminders = reminders; _documents = documents;
         Text = "Alliance Capital — Connexion"; StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(480, 540); Size = new Size(550, 660); Font = new Font("Segoe UI", 10);
+#if ALLIANCE_DEMO
+        Text = "Alliance Capital — Connexion TEST";
+#endif
         BackColor = Color.FromArgb(245, 247, 250);
         using (var stream = typeof(LoginForm).Assembly.GetManifestResourceStream("AllianceCapital.OfficialLogo") ?? throw new InvalidOperationException("Logo officiel introuvable."))
         using (var image = Image.FromStream(stream)) _logo = new Bitmap(image);
@@ -50,7 +53,11 @@ internal sealed class LoginForm : StyledForm
         _panel.Controls.Clear();
         _panel.Controls.Add(new PictureBox { Image = _logo, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), AccessibleName = "Logo Alliance Capital" });
         _panel.Controls.Add(new Label { Text = "Alliance Capital", AutoSize = true, Font = new Font("Segoe UI", 20, FontStyle.Bold), ForeColor = Color.FromArgb(24, 57, 98) });
+#if ALLIANCE_DEMO
+        AddLabel("Mode TEST — données fictives uniquement");
+#else
         _panel.Controls.Add(new Label { Text = "Version en développement — ne pas utiliser de données réelles", AutoSize = true, ForeColor = Color.DarkRed });
+#endif
         if (!_accounts.IsInitialized())
         {
             AddLabel("Initialisation : choisissez deux mots de passe différents, de 12 caractères minimum.");

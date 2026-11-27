@@ -27,6 +27,9 @@ internal sealed class MainShell : Form
         _clients=clients;_bikes=bikes;_contracts=contracts;_payments=payments;_approvals=approvals;_reminders=reminders;_documents=documents;_sessions=sessions;_token=token;
         _dashboard=new DashboardService(clients,bikes,contracts);
         Text="Alliance Capital";StartPosition=FormStartPosition.CenterParent;Size=new Size(1366,768);MinimumSize=new Size(640,440);WindowState=FormWindowState.Maximized;
+#if ALLIANCE_DEMO
+        Text = "Alliance Capital — TEST";
+#endif
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Font=UiTheme.Body;BackColor=UiTheme.Page;
         var sidebar=new Panel{Dock=DockStyle.Left,Width=210,BackColor=UiTheme.Navy,AutoScroll=true};
         var brand=new TableLayoutPanel{Dock=DockStyle.Top,Height=116,BackColor=UiTheme.Navy,Padding=new Padding(20,20,12,16),ColumnCount=1,RowCount=2};

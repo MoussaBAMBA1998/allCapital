@@ -9,6 +9,13 @@
     <EmbeddedResource Include="Assets/AllianceCapital-original.jpg" LogicalName="AllianceCapital.OfficialLogo" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(AllianceDemo)' == 'true'">
+    <Compile Include="../../tools/AllianceCapital.DemoSeed/DemoSeed.cs" Link="Demo/DemoSeed.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AllianceDemo)' != 'true'">
+    <Compile Remove="DemoProfile.cs" />
+  </ItemGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
