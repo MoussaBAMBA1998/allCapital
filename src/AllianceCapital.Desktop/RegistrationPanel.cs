@@ -5,28 +5,29 @@ namespace AllianceCapital.Desktop;
 
 internal sealed class RegistrationPanel : UserControl
 {
+    private readonly ComboBox _selector = new() { Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Client et contrat" };
+    private readonly TextBox _search = new() { Dock=DockStyle.Top,PlaceholderText="Référence, client ou châssis",AccessibleName="Rechercher un contrat" };
+
     public RegistrationPanel(RegistrationService service,ContractService contracts,string token)
     {
         var fields = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(20) };
         Controls.Add(fields);
-        var selector = new ComboBox { Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList };
-        var search = new TextBox { Dock=DockStyle.Top,PlaceholderText="Référence, client ou châssis" };
         fields.Controls.Add(new Label { Text="Rechercher un contrat",AutoSize=true });
-        fields.Controls.Add(search);
+        fields.Controls.Add(_search);
         void RefreshContracts()
         {
-            var selected = (selector.SelectedItem as Choice)?.Contract.Id;
-            var choices = contracts.Search(token,search.Text).Select(contract=>new Choice(contract)).ToList();
-            selector.BeginUpdate();
+            var selected = (_selector.SelectedItem as Choice)?.Contract.Id;
+            var choices = contracts.Search(token,_search.Text).Select(contract=>new Choice(contract)).ToList();
+            _selector.BeginUpdate();
             try
             {
-                selector.Items.Clear();
-                selector.Items.AddRange(choices.ToArray());
-                if (selected is { } id) selector.SelectedIndex = choices.FindIndex(c=>c.Contract.Id==id);
+                _selector.Items.Clear();
+                _selector.Items.AddRange(choices.ToArray());
+                if (selected is { } id) _selector.SelectedIndex = choices.FindIndex(c=>c.Contract.Id==id);
             }
-            finally { selector.EndUpdate(); }
+            finally { _selector.EndUpdate(); }
         }
-        search.KeyDown += (_, e) =>
+        _search.KeyDown += (_, e) =>
         {
             if (e.KeyCode != Keys.Enter) return;
             e.SuppressKeyPress = true;
@@ -47,16 +48,20 @@ internal sealed class RegistrationPanel : UserControl
         }
         VisibleChanged += (_, _) => { if (Visible && !loaded) TryRefresh(); };
         fields.Controls.Add(new Label { Text="Client et contrat",AutoSize=true });
-        fields.Controls.Add(selector);
-        var dates = new Dictionary<HandoverKind,DateTimePicker>();
+        fields.Controls.Add(_selector);
+        var dates = new Dictionary<HandoverKind,(CheckBox Remis,DateTimePicker Date)>();
         void Add(HandoverKind kind,string label)
         {
-            var date = new DateTimePicker { ShowCheckBox=true,Checked=false,Format=DateTimePickerFormat.Short };
             fields.Controls.Add(new Label { Text=label,AutoSize=true });
-            fields.Controls.Add(date);
-            dates.Add(kind,date);
+            var handedOver = new CheckBox { Text="Remis",AutoSize=true,AccessibleName=$"{label} remis" };
+            var date = new DateTimePicker { Format=DateTimePickerFormat.Short,Enabled=false,AccessibleName=$"Date de remise : {label}" };
+            handedOver.CheckedChanged += (_, _) => date.Enabled = handedOver.Checked;
+            var row = new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=true };
+            row.Controls.AddRange([handedOver,date]);
+            fields.Controls.Add(row);
+            dates.Add(kind,(handedOver,date));
         }
-        fields.Controls.Add(new Label { Text="Cochez la date uniquement si le document a été remis.",AutoSize=true });
+        fields.Controls.Add(new Label { Text="Cochez « Remis » puis indiquez la date pour chaque pièce remise.",AutoSize=true });
         Add(HandoverKind.TemporaryPlate,"Plaque provisoire");
         Add(HandoverKind.DepositReceipt,"Récépissé de dépôt");
         Add(HandoverKind.FinalPlate,"Plaque définitive");
@@ -65,18 +70,21 @@ internal sealed class RegistrationPanel : UserControl
         actions.Controls.Add(save);
         Controls.Add(actions);
         Dictionary<HandoverKind,DateOnly> original = [];
-        selector.SelectedIndexChanged += (_, _) =>
+        foreach (var field in dates.Values) field.Remis.Enabled = false;
+        _selector.SelectedIndexChanged += (_, _) =>
         {
             save.Enabled = false;
-            if (selector.SelectedItem is not Choice choice) return;
+            foreach (var field in dates.Values) { field.Remis.Checked = false; field.Remis.Enabled = false; }
+            if (_selector.SelectedItem is not Choice choice) return;
             try
             {
                 original = service.Handovers(token,choice.Contract.Id).ToDictionary(h=>h.Kind,h=>h.Date);
-                foreach (var (kind,picker) in dates)
+                foreach (var (kind,field) in dates)
                 {
                     bool exists = original.TryGetValue(kind,out var handover);
-                    picker.Value = exists ? handover.ToDateTime(TimeOnly.MinValue) : DateTime.Today;
-                    picker.Checked = exists;
+                    field.Date.Value = exists ? handover.ToDateTime(TimeOnly.MinValue) : DateTime.Today;
+                    field.Remis.Checked = exists;
+                    field.Remis.Enabled = true;
                 }
                 save.Enabled = true;
             }
@@ -84,13 +92,13 @@ internal sealed class RegistrationPanel : UserControl
         };
         save.Click += (_, _) =>
         {
-            if (selector.SelectedItem is not Choice choice) return;
+            if (_selector.SelectedItem is not Choice choice) return;
             try
             {
                 var changes = new Dictionary<HandoverKind,DateOnly?>();
-                foreach (var (kind,picker) in dates)
+                foreach (var (kind,field) in dates)
                 {
-                    DateOnly? date = picker.Checked ? DateOnly.FromDateTime(picker.Value) : null;
+                    DateOnly? date = field.Remis.Checked ? DateOnly.FromDateTime(field.Date.Value) : null;
                     DateOnly? previous = original.TryGetValue(kind,out var recorded) ? recorded : null;
                     if (date != previous) changes.Add(kind,date);
                 }
@@ -105,6 +113,19 @@ internal sealed class RegistrationPanel : UserControl
             catch (ArgumentException error) { MessageBox.Show(error.Message); }
             catch (Exception) { MessageBox.Show("Impossible d’enregistrer les remises."); }
         };
+    }
+
+    public void SelectContract(ContractRecord contract)
+    {
+        for (int i = 0; i < _selector.Items.Count; i++)
+        {
+            if (_selector.Items[i] is not Choice choice || choice.Contract.Id != contract.Id) continue;
+            _selector.SelectedIndex = i;
+            return;
+        }
+
+        _search.Clear();
+        _selector.SelectedIndex = _selector.Items.Add(new Choice(contract));
     }
 
     private sealed record Choice(ContractRecord Contract)

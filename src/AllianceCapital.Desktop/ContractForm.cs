@@ -19,13 +19,21 @@ internal sealed class ContractForm : StyledForm
         _service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
         var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var deliver=new Button{Text="Remise",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};var correction=new Button{Text="Corriger remise",AutoSize=true};
-        bar.Controls.AddRange([_search,find,create,deliver,cancel,payment,correction]);
-        var tabs = new TabControl { Dock=DockStyle.Fill };
+        var openRegistration = new Button { Text="Plaque et récépissé",AutoSize=true };
+        bar.Controls.AddRange([openRegistration,_search,find,create,deliver,cancel,payment,correction]);
+        var tabs = new TabControl { Dock=DockStyle.Fill,Multiline=true };
         var contracts = new TabPage("Contrats");
         contracts.Controls.Add(_grid);
         contracts.Controls.Add(bar);
         var registration = new TabPage("Plaque et récépissé");
-        registration.Controls.Add(new RegistrationPanel(registrations,service,token) { Dock=DockStyle.Fill });
+        var registrationPanel = new RegistrationPanel(registrations,service,token) { Dock=DockStyle.Fill };
+        registration.Controls.Add(registrationPanel);
+        openRegistration.Click += (_, _) =>
+        {
+            var contract = Selected();
+            tabs.SelectedTab = registration;
+            if (contract is not null) registrationPanel.SelectContract(contract);
+        };
         tabs.TabPages.AddRange([contracts,registration]);
         Controls.Add(tabs);
         find.Click+=(_,_)=>RefreshList();create.Click+=(_,_)=>CreateContract();deliver.Click+=(_,_)=>Deliver();cancel.Click+=(_,_)=>Cancel();payment.Click+=(_,_)=>Payments();correction.Click+=(_,_)=>RequestDeliveryCorrection();Shown+=(_,_)=>RefreshList();
