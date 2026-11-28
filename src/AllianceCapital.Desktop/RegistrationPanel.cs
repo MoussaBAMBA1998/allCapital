@@ -1,20 +1,51 @@
 using AllianceCapital.Application.Contracts;
 using AllianceCapital.Application.Documents;
-using AllianceCapital.Desktop.Theme;
 
 namespace AllianceCapital.Desktop;
 
-internal sealed class DocumentHandoversForm : StyledForm
+internal sealed class RegistrationPanel : UserControl
 {
-    public DocumentHandoversForm(DocumentService service,string token,IReadOnlyList<ContractRecord> contracts)
+    public RegistrationPanel(RegistrationService service,ContractService contracts,string token)
     {
-        Text = "Remises de documents";
-        Size = new(640,420);
-        StartPosition = FormStartPosition.CenterParent;
         var fields = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(20) };
         Controls.Add(fields);
         var selector = new ComboBox { Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList };
-        foreach (var contract in contracts) selector.Items.Add(new Choice(contract));
+        var search = new TextBox { Dock=DockStyle.Top,PlaceholderText="Référence, client ou châssis" };
+        fields.Controls.Add(new Label { Text="Rechercher un contrat",AutoSize=true });
+        fields.Controls.Add(search);
+        void RefreshContracts()
+        {
+            var selected = (selector.SelectedItem as Choice)?.Contract.Id;
+            var choices = contracts.Search(token,search.Text).Select(contract=>new Choice(contract)).ToList();
+            selector.BeginUpdate();
+            try
+            {
+                selector.Items.Clear();
+                selector.Items.AddRange(choices.ToArray());
+                if (selected is { } id) selector.SelectedIndex = choices.FindIndex(c=>c.Contract.Id==id);
+            }
+            finally { selector.EndUpdate(); }
+        }
+        search.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            TryRefresh();
+        };
+        var find = new Button { Text="Rechercher",AutoSize=true };
+        fields.Controls.Add(find);
+        find.Click += (_, _) => TryRefresh();
+        bool loaded = false;
+        void TryRefresh()
+        {
+            try
+            {
+                RefreshContracts();
+                loaded = true;
+            }
+            catch (Exception) { MessageBox.Show("Impossible de charger les contrats."); }
+        }
+        VisibleChanged += (_, _) => { if (Visible && !loaded) TryRefresh(); };
         fields.Controls.Add(new Label { Text="Client et contrat",AutoSize=true });
         fields.Controls.Add(selector);
         var dates = new Dictionary<HandoverKind,DateTimePicker>();
@@ -30,7 +61,9 @@ internal sealed class DocumentHandoversForm : StyledForm
         Add(HandoverKind.DepositReceipt,"Récépissé de dépôt");
         Add(HandoverKind.FinalPlate,"Plaque définitive");
         var save = new Button { Text="Enregistrer les remises",Enabled=false };
-        UiTheme.AddBottomAction(this,save);
+        var actions = new FlowLayoutPanel { Dock=DockStyle.Bottom,AutoSize=true,Padding=new(20,8,20,8) };
+        actions.Controls.Add(save);
+        Controls.Add(actions);
         Dictionary<HandoverKind,DateOnly> original = [];
         selector.SelectedIndexChanged += (_, _) =>
         {
@@ -76,6 +109,6 @@ internal sealed class DocumentHandoversForm : StyledForm
 
     private sealed record Choice(ContractRecord Contract)
     {
-        public override string ToString() => $"{Contract.ClientName} — {Contract.Reference}";
+        public override string ToString() => $"{Contract.ClientName} — {Contract.ShortReference}";
     }
 }

@@ -9,6 +9,7 @@ public sealed record ContractRecord(long Id, string Reference, long ClientId, st
     long Price, long Paid, DateOnly ContractDate, int Months, string? Terms, DateOnly? DeliveryDate, bool Cancelled, string? DeliveryNotes,
     ContractKind Kind = ContractKind.Historical, long InitialAmount = 0, DateOnly? FirstPaymentDate = null)
 {
+    public string ShortReference => ContractRules.ShortReference(Id);
     public long Remaining => checked(Price-Paid);
     public DateOnly? DueDate => Kind == ContractKind.Historical
         ? DeliveryDate?.AddMonths(Months)

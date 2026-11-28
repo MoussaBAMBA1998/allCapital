@@ -61,8 +61,8 @@ internal static class Program
             var payments = new PaymentService(new SqlitePaymentRepository(database), sessions);
             var approvals = new ApprovalService(new SqliteApprovalRepository(database), sessions);
             var reminders = new ReminderService(new SqliteReminderRepository(database), sessions);
-            var documents = new DocumentService(new SqliteDocumentRepository(database, directory), renderer, sessions);
-            System.Windows.Forms.Application.Run(new LoginForm(accounts, sessions, clients, motorcycles, contracts, payments, approvals, reminders, documents));
+            var registrations = new RegistrationService(new SqliteRegistrationRepository(database), sessions);
+            System.Windows.Forms.Application.Run(new LoginForm(accounts, sessions, clients, motorcycles, contracts, payments, approvals, reminders, registrations));
         }
         catch (Exception)
         {

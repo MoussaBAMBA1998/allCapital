@@ -17,14 +17,14 @@ internal sealed class MainShell : Form
     private readonly ClientService _clients;private readonly MotorcycleService _bikes;private readonly ContractService _contracts;
     private readonly PaymentService _payments;private readonly ApprovalService _approvals;private readonly string _token;
     private readonly SessionService _sessions;
-    private readonly DashboardService _dashboard; private readonly ReminderService _reminders;private readonly DocumentService _documents;
+    private readonly DashboardService _dashboard; private readonly ReminderService _reminders;private readonly RegistrationService _registrations;
     private readonly Panel _content=new(){Dock=DockStyle.Fill,Padding=new Padding(24,8,24,24),BackColor=UiTheme.Page};
     private readonly Label _title=new(){AutoSize=true,Font=UiTheme.Heading,ForeColor=UiTheme.Text};
     private readonly Label _subtitle=new(){AutoSize=true,Font=UiTheme.Body,ForeColor=UiTheme.Secondary};
     private readonly List<NavButton> _nav=[];private Form? _current;
-    public MainShell(ClientService clients,MotorcycleService bikes,ContractService contracts,PaymentService payments,ApprovalService approvals,ReminderService reminders,DocumentService documents,SessionService sessions,string token)
+    public MainShell(ClientService clients,MotorcycleService bikes,ContractService contracts,PaymentService payments,ApprovalService approvals,ReminderService reminders,RegistrationService registrations,SessionService sessions,string token)
     {
-        _clients=clients;_bikes=bikes;_contracts=contracts;_payments=payments;_approvals=approvals;_reminders=reminders;_documents=documents;_sessions=sessions;_token=token;
+        _clients=clients;_bikes=bikes;_contracts=contracts;_payments=payments;_approvals=approvals;_reminders=reminders;_registrations=registrations;_sessions=sessions;_token=token;
         _dashboard=new DashboardService(clients,bikes,contracts);
         Text="Alliance Capital";StartPosition=FormStartPosition.CenterParent;Size=new Size(1366,768);MinimumSize=new Size(640,440);WindowState=FormWindowState.Maximized;
 #if ALLIANCE_DEMO
@@ -37,15 +37,14 @@ internal sealed class MainShell : Form
         var name=new Label{Text="Alliance Capital",ForeColor=Color.White,Font=new Font("Segoe UI",14,FontStyle.Bold),AutoSize=true,Margin=new Padding(0,0,0,4)};
         var label=new Label{Text="GESTION COMMERCIALE",ForeColor=Color.FromArgb(205,220,235),Font=new Font("Segoe UI",8.5f),AutoSize=true,Margin=Padding.Empty};
         brand.Controls.Add(name);brand.Controls.Add(label);
-        var navPanel=new Panel{Dock=DockStyle.Top,Height=336,BackColor=UiTheme.Navy};
+        var navPanel=new Panel{Dock=DockStyle.Top,Height=288,BackColor=UiTheme.Navy};
         var entries=new (string title,int icon,string subtitle,Func<Form> create)[]
         {
             ("Tableau de bord",0,"Vue d’ensemble de l’activité",()=>new DashboardView(_dashboard,_reminders,_token,OpenReminders)),
-            ("Clients",1,"Clients et témoins",()=>new ClientForm(_clients,_bikes,_contracts,_payments,_approvals,_documents,_token,true)),
+            ("Clients",1,"Clients et témoins",()=>new ClientForm(_clients,_bikes,_contracts,_payments,_approvals,_registrations,_token,true)),
             ("Motos / Stock",2,"Consultez et gérez les motos",()=>new StockForm(_bikes,_token)),
-            ("Contrats",3,"Ventes, remises et paiements",()=>new ContractForm(_contracts,_clients,_bikes,_payments,_approvals,_token)),
+            ("Contrats",3,"Ventes, remises et paiements",()=>new ContractForm(_contracts,_clients,_bikes,_payments,_approvals,_registrations,_token)),
             ("Rappels",6,"Échéances et historique",()=>new ReminderForm(_reminders,_token)),
-            ("Documents",3,"Dossiers et pièces associés",()=>new DocumentForm(_documents,_clients,_bikes,_contracts,_token)),
             ("Demandes",4,"Corrections et décisions",()=>new ApprovalForm(_approvals,_token)),
         };
         foreach(var entry in entries.Reverse())

@@ -8,12 +8,12 @@ using AllianceCapital.Desktop.Theme;
 namespace AllianceCapital.Desktop;
 
 internal sealed class ClientDossier(ClientService clients, ContractService contracts, PaymentService payments,
-    ApprovalService approvals, DocumentService documents, string token, ClientRecord initial) : StyledForm
+    ApprovalService approvals, RegistrationService registrations, string token, ClientRecord initial) : StyledForm
 {
     private ClientRecord _client = initial;
     private readonly TextBox _details = new() { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
     private readonly Label _totals = new() { AutoSize=true,Dock=DockStyle.Top };
-    private readonly TextBox _documents = new() { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
+    private readonly TextBox _registrationStatus = new() { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
     private readonly DataGridView _contracts = new()
     {
         Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,MultiSelect=false,
@@ -40,8 +40,8 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         portfolio.Controls.Add(_contracts);
         portfolio.Controls.Add(ledger);
         portfolio.Controls.Add(_totals);
-        var paperwork = new TabPage("Documents");
-        paperwork.Controls.Add(_documents);
+        var paperwork = new TabPage("Plaque et récépissé");
+        paperwork.Controls.Add(_registrationStatus);
         tabs.TabPages.AddRange([identity,portfolio,paperwork]);
         Controls.Add(tabs);
         edit.Click += (_, _) => Edit();
@@ -76,19 +76,15 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         var lines = new List<string>();
         foreach (var contract in records)
         {
-            lines.Add(contract.Reference);
-            var dates = documents.Handovers(token,contract.Id).ToDictionary(h=>h.Kind,h=>h.Date);
+            lines.Add(contract.ShortReference);
+            var dates = registrations.Handovers(token,contract.Id).ToDictionary(h=>h.Kind,h=>h.Date);
             string Status(HandoverKind kind) => dates.TryGetValue(kind,out var date) ? $"Remis le {date:d}" : "Non remis";
             lines.Add($"Plaque provisoire : {Status(HandoverKind.TemporaryPlate)}");
             lines.Add($"Récépissé de dépôt : {Status(HandoverKind.DepositReceipt)}");
             lines.Add($"Plaque définitive : {Status(HandoverKind.FinalPlate)}");
             lines.Add("");
         }
-        var contractIds = records.Select(c=>c.Id).ToHashSet();
-        foreach (var document in documents.List(token,"").Where(d=>d.ClientId==_client.Id ||
-            (d.ContractId is { } id && contractIds.Contains(id))))
-            lines.Add($"{document.Name} — {document.Association} — {document.FileName}");
-        _documents.Lines = lines.Count == 0 ? ["Aucun document associé."] : lines.ToArray();
+        _registrationStatus.Lines = lines.Count == 0 ? ["Aucun contrat associé."] : lines.ToArray();
     }
 
     private void Edit()
@@ -120,7 +116,7 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
     private sealed class ContractRow(ContractRecord record)
     {
         [System.ComponentModel.Browsable(false)] public ContractRecord Record => record;
-        public string Référence => record.Reference;
+        public string Référence => record.ShortReference;
         public string Moto => record.MotorcycleName;
         public long Prix => record.Price;
         public long Versé => record.Paid;

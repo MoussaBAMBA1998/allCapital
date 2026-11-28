@@ -32,6 +32,16 @@ public sealed class ApprovalTests:IDisposable
     }
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(_dir,true);}
     private long Request(long amount=300)=>_approvals.RequestPayment(_standard,new(_payment,amount,new DateOnly(2027,2,2),"Espèces",null,"corrigé","erreur de saisie"));
+    [Fact]
+    public void PaymentAndDeliveryRequestsExposeTheLinkedContract()
+    {
+        long payment = Request();
+        long delivery = _approvals.RequestDelivery(_standard,new(_contract,new DateOnly(2027,2,1),"corrigé","date erronée"));
+        var records = _approvals.List(_standard);
+        Assert.Equal(_contract,Assert.Single(records,r=>r.Id==payment).ContractId);
+        Assert.Equal(_contract,Assert.Single(records,r=>r.Id==delivery).ContractId);
+    }
+
     [Fact] public void ApprovedCorrectionRetainsOriginalAndRecalculatesBalance()
     {
         long id=Request();Assert.Throws<UnauthorizedAccessException>(()=>_approvals.Decide(_standard,id,true,"ok"));

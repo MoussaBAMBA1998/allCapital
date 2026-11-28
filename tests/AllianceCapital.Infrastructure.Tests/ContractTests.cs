@@ -37,6 +37,42 @@ public sealed class ContractTests : IDisposable
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(_dir,true);}
     private ContractRecord Create()=>_contracts.Create(_standard,new(_client,_bike,1000,new DateOnly(2027,1,1),1,"conditions"));
     private string Status()=>Assert.Single(_motorcycles.Search(_admin,"")).Status;
+    [Fact]
+    public void LegacyAndNewReferencesAreSearchableStableAndUntruncated()
+    {
+        using (var db = _db.Open())
+        using (var cmd = db.CreateCommand())
+        {
+            cmd.CommandText = """
+INSERT INTO contracts(id,reference,client_id,motorcycle_id,price,contract_date,months)
+VALUES(9999,'ANCIEN-123',1,1,1000,'2027-01-01',1);
+INSERT INTO audit_events(action,occurred_at,entity_type,entity_id,details)
+VALUES('Legacy','2027-01-01','Contract',9999,'ANCIEN-123');
+UPDATE motorcycles SET status='SoldAwaitingDelivery' WHERE id=1;
+""";
+            cmd.ExecuteNonQuery();
+        }
+        var original = Assert.Single(_contracts.Search(_standard,"ctr-9999"));
+        Assert.Equal("CTR-9999",original.ShortReference);
+        Assert.Equal(original,Assert.Single(_contracts.Search(_standard,"ancien-123")));
+
+        _contracts.Cancel(_admin,original.Id,false,"Contrat de test");
+        var next = Create();
+        Assert.Equal("CTR-10000",next.ShortReference);
+        Assert.Equal(next,Assert.Single(_contracts.Search(_standard,"ctr-10000")));
+        Assert.Equal(next,Assert.Single(_contracts.Search(_standard,next.Reference)));
+        var cancelled = Assert.Single(_contracts.Search(_standard,original.ShortReference));
+        Assert.True(cancelled.Cancelled);
+        Assert.Equal(original.Reference,cancelled.Reference);
+        Assert.Equal(original.ClientId,cancelled.ClientId);
+        Assert.Equal(original.MotorcycleId,cancelled.MotorcycleId);
+
+        using var check = _db.Open();
+        using var audit = check.CreateCommand();
+        audit.CommandText = "SELECT details FROM audit_events WHERE action='Legacy' AND entity_id=9999";
+        Assert.Equal("ANCIEN-123",audit.ExecuteScalar());
+    }
+
     [Theory]
     [InlineData(ContractKind.Credit,3,300,300)]
     [InlineData(ContractKind.Installment,6,0,1000)]

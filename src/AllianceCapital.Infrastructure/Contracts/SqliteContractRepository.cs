@@ -76,7 +76,7 @@ AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)
     public IReadOnlyList<ContractRecord> Search(string query)
     {
         using var db=database.Open(); using var cmd=db.CreateCommand();
-        cmd.CommandText=Select+" WHERE instr(lower(c.reference),lower($q))>0 OR instr(lower(cl.last_name),lower($q))>0 OR instr(lower(m.chassis),lower($q))>0 ORDER BY c.id DESC";
+        cmd.CommandText=Select+" WHERE instr(lower(c.reference),lower($q))>0 OR instr(lower(printf('CTR-%04d',c.id)),lower($q))>0 OR instr(lower(cl.last_name),lower($q))>0 OR instr(lower(cl.first_name||' '||cl.last_name),lower($q))>0 OR instr(lower(m.chassis),lower($q))>0 ORDER BY c.id DESC";
         cmd.Parameters.AddWithValue("$q",query); using var r=cmd.ExecuteReader(); var result=new List<ContractRecord>(); while(r.Read()) result.Add(Map(r)); return result;
     }
     private static ContractRecord Get(SqliteConnection db,SqliteTransaction tx,long id)

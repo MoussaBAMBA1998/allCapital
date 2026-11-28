@@ -13,7 +13,7 @@ internal sealed class ClientForm : StyledForm
     private readonly ClientService _clients; private readonly string _token;
     private readonly TextBox _search = new() { Width = 260 };
     private readonly DataGridView _grid = new() { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = true, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, AllowUserToAddRows = false, BackgroundColor = Color.White };
-    public ClientForm(ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, DocumentService documents, string token, bool embedded = false)
+    public ClientForm(ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, RegistrationService registrations, string token, bool embedded = false)
     {
         _clients = clients; _token = token; Text = "Alliance Capital — Clients (version en développement)";
         StartPosition = FormStartPosition.CenterParent; Size = new Size(1050, 700); MinimumSize = new Size(700, 500); Font = new Font("Segoe UI", 10);
@@ -21,7 +21,7 @@ internal sealed class ClientForm : StyledForm
         var find = new Button { Text = "Rechercher", AutoSize = true }; var add = new Button { Text = "Nouveau client", AutoSize = true }; var edit = new Button { Text = "Ouvrir le dossier", AutoSize = true };
         var stock = new Button { Text = "Motos", AutoSize = true }; var sales = new Button { Text = "Contrats", AutoSize = true };
         stock.Click += (_, _) => { using var window = new StockForm(motorcycles, token); window.ShowDialog(this); };
-        sales.Click += (_, _) => { using var window = new ContractForm(contracts, clients, motorcycles, payments, approvals, token); window.ShowDialog(this); };
+        sales.Click += (_, _) => { using var window = new ContractForm(contracts, clients, motorcycles, payments, approvals, registrations, token); window.ShowDialog(this); };
         var review = new Button { Text = "Demandes", AutoSize = true };
         review.Click += (_, _) => { using var window = new ApprovalForm(approvals, token); window.ShowDialog(this); };
         if(embedded) top.Controls.AddRange([_search, find, add, edit]);
@@ -41,7 +41,7 @@ internal sealed class ClientForm : StyledForm
             }
             try
             {
-                using var folder = new ClientDossier(clients,contracts,payments,approvals,documents,token,selected.Record);
+                using var folder = new ClientDossier(clients,contracts,payments,approvals,registrations,token,selected.Record);
                 folder.ShowDialog(this);
                 RefreshList();
             }

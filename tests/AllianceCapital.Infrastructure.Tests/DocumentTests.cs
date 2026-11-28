@@ -9,7 +9,7 @@ using SkiaSharp;
 namespace AllianceCapital.Infrastructure.Tests;
 public sealed class DocumentTests:IDisposable
 {
-    private readonly string _dir=Path.Combine(Path.GetTempPath(),"ac-docs-"+Guid.NewGuid());private readonly Database _db;private readonly DocumentService _service;private readonly string _standard;
+    private readonly string _dir=Path.Combine(Path.GetTempPath(),"ac-docs-"+Guid.NewGuid());private readonly Database _db;private readonly DocumentService _service;private readonly RegistrationService _registrations;private readonly string _standard;
     public DocumentTests()
     {
         Directory.CreateDirectory(_dir);_db=new Database(Path.Combine(_dir,"db"));_db.Initialize();var accounts=new AccountService(_db);accounts.Initialize("Administrator-password-1","Secretary-password-2");var sessions=new SessionService(accounts);_standard=sessions.Login("standard","Secretary-password-2")!;
@@ -18,6 +18,7 @@ INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness
 INSERT INTO motorcycles(brand,model,chassis,reference_price,stock_date,status) VALUES('A','B','CH',100,'2027-01-01','Available');
 INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months) VALUES('CON',1,1,100,'2024-01-01',1);
 """;c.ExecuteNonQuery();}
+        _registrations=new RegistrationService(new SqliteRegistrationRepository(_db),sessions);
         _service=new DocumentService(new SqliteDocumentRepository(_db,_dir),new SafeDocumentRenderer(),sessions);
     }
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(_dir,true);}
@@ -31,27 +32,45 @@ INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,mont
         var r=_service.Import(_standard,Input(name),bytes);var preview=_service.Preview(_standard,r.Id);Assert.Equal(1,preview.Pages);Assert.True(preview.Png.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}));Assert.True(r.HandedOver);Assert.Equal("note",r.Notes);
     }
     [Fact]
+    public void RegistrationWorksWithoutTheDocumentStoreAndChecksAuthorization()
+    {
+        string path = Path.Combine(_dir,"isolated","db");
+        var database = new Database(path);
+        database.Initialize();
+        var accounts = new AccountService(database);
+        accounts.Initialize("Fictitious-Admin-123","Fictitious-Standard-123");
+        var session = new SessionService(accounts);
+        var token = session.Login("standard","Fictitious-Standard-123")!;
+        var registration = new RegistrationService(new SqliteRegistrationRepository(database),session);
+        Assert.Empty(registration.Handovers(token,1));
+        Assert.Throws<UnauthorizedAccessException>(()=>registration.Handovers("forged",1));
+        Assert.Throws<UnauthorizedAccessException>(()=>registration.SaveHandovers("forged",1,new Dictionary<HandoverKind,DateOnly?>()));
+        Assert.Throws<InvalidOperationException>(()=>registration.SaveHandovers(token,1,new Dictionary<HandoverKind,DateOnly?>()));
+        Assert.False(Directory.Exists(Path.Combine(Path.GetDirectoryName(path)!,"documents")));
+    }
+
+    [Fact]
     public void StructuredHandoversAreIndependentAndPreserveImportedFiles()
     {
         var imported = _service.Import(_standard,Input("legacy.png"),Image(SKEncodedImageFormat.Png));
-        Assert.Empty(_service.Handovers(_standard,1));
+        Assert.Empty(_registrations.Handovers(_standard,1));
         var date = new DateOnly(2024,3,4);
-        _service.SaveHandovers(_standard,1,new Dictionary<HandoverKind,DateOnly?>
+        _registrations.SaveHandovers(_standard,1,new Dictionary<HandoverKind,DateOnly?>
         {
             [HandoverKind.TemporaryPlate] = date,
             [HandoverKind.DepositReceipt] = date.AddDays(1),
             [HandoverKind.FinalPlate] = null
         });
-        var status = _service.Handovers(_standard,1).ToDictionary(x=>x.Kind,x=>x.Date);
+        var status = _registrations.Handovers(_standard,1).ToDictionary(x=>x.Kind,x=>x.Date);
         Assert.Equal(date,status[HandoverKind.TemporaryPlate]);
         Assert.Equal(date.AddDays(1),status[HandoverKind.DepositReceipt]);
         Assert.False(status.ContainsKey(HandoverKind.FinalPlate));
-        Assert.Throws<ArgumentException>(()=>_service.SaveHandovers(_standard,1,new Dictionary<HandoverKind,DateOnly?>
+        Assert.Throws<ArgumentException>(()=>_registrations.SaveHandovers(_standard,1,new Dictionary<HandoverKind,DateOnly?>
         {
             [HandoverKind.TemporaryPlate] = date.AddDays(3),
             [HandoverKind.FinalPlate] = new DateOnly(2023,1,1)
         }));
-        Assert.Equal(date,_service.Handovers(_standard,1).Single(x=>x.Kind==HandoverKind.TemporaryPlate).Date);
+        Assert.Equal(date,_registrations.Handovers(_standard,1).Single(x=>x.Kind==HandoverKind.TemporaryPlate).Date);
         Assert.NotEmpty(_service.Preview(_standard,imported.Id).Png);
     }
 

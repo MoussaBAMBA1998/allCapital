@@ -10,20 +10,20 @@ namespace AllianceCapital.Infrastructure.Reminders;
 
 public sealed class SqliteReminderRepository(Database database):IReminderRepository
 {
-    private sealed record Contract(long Id,string Reference,string Client,string Phone,string Moto,long Remaining,DateOnly? Due,bool Cancelled, ContractKind Kind, int Months, long Price, long InitialAmount, DateOnly? Anchor);
+    private sealed record Contract(long Id,string Client,string Phone,string Moto,long Remaining,DateOnly? Due,bool Cancelled, ContractKind Kind, int Months, long Price, long InitialAmount, DateOnly? Anchor);
     public IReadOnlyList<ReminderRecord> RefreshAndList(DateOnly today)
     {
         using var db=database.Open();using var tx=db.BeginTransaction(deferred:false);using var cmd=db.CreateCommand();cmd.Transaction=tx;
         cmd.CommandText="""
-SELECT c.id,c.reference,cl.first_name||' '||cl.last_name,cl.phone1,m.brand||' '||m.model,c.price,
+SELECT c.id,cl.first_name||' '||cl.last_name,cl.phone1,m.brand||' '||m.model,c.price,
 COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.contract_id=c.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)),0),
 c.delivery_date,c.months,c.cancelled,c.kind,c.initial_amount,c.first_payment_date FROM contracts c JOIN clients cl ON cl.id=c.client_id JOIN motorcycles m ON m.id=c.motorcycle_id
 """;
         var contracts=new Dictionary<long,Contract>();using(var r=cmd.ExecuteReader())while(r.Read())
         {
-            DateOnly? due=r.IsDBNull(7)?null:ContractRules.DueDate(DateOnly.ParseExact(r.GetString(7),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt32(8));
-            contracts.Add(r.GetInt64(0),new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),checked(r.GetInt64(5)-r.GetInt64(6)),due,r.GetInt64(9)!=0,Enum.Parse<ContractKind>(r.GetString(10)),r.GetInt32(8),r.GetInt64(5),r.GetInt64(11),
-                r.IsDBNull(12)?null:DateOnly.ParseExact(r.GetString(12),"yyyy-MM-dd",CultureInfo.InvariantCulture)));
+            DateOnly? due=r.IsDBNull(6)?null:ContractRules.DueDate(DateOnly.ParseExact(r.GetString(6),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt32(7));
+            contracts.Add(r.GetInt64(0),new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),checked(r.GetInt64(4)-r.GetInt64(5)),due,r.GetInt64(8)!=0,Enum.Parse<ContractKind>(r.GetString(9)),r.GetInt32(7),r.GetInt64(4),r.GetInt64(10),
+                r.IsDBNull(11)?null:DateOnly.ParseExact(r.GetString(11),"yyyy-MM-dd",CultureInfo.InvariantCulture)));
         }
         var installments = new Dictionary<(long Contract, DateOnly Due), long>();
         void Insert(long contract, string kind, DateOnly date, DateOnly due)
@@ -87,7 +87,7 @@ ORDER BY payment_date,id
             bool relevant = !c.Cancelled && remaining > 0 && date <= today && (monthly ||
                 (c.Due == due && Enum.TryParse<ReminderKind>(kind,out var parsed) && ReminderSchedule.Matches(due.Value,date,parsed)));
             if (kind.StartsWith("Monthly",StringComparison.Ordinal)) kind = kind == "Monthly" ? "Rappel mensuel" : "Relance hebdomadaire";
-            result.Add(new(r.GetInt64(0),c.Id,c.Reference,c.Client,c.Phone,c.Moto,remaining,due.Value,kind,date,handled,r.IsDBNull(5)?null:r.GetString(5),relevant));
+            result.Add(new(r.GetInt64(0),c.Id,ContractRules.ShortReference(c.Id),c.Client,c.Phone,c.Moto,remaining,due.Value,kind,date,handled,r.IsDBNull(5)?null:r.GetString(5),relevant));
         }
         tx.Commit();return result;
     }

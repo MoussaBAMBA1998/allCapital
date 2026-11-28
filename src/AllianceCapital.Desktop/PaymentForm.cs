@@ -12,7 +12,7 @@ internal sealed class PaymentForm : StyledForm
     private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,AllowUserToAddRows=false,BackgroundColor=Color.White,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.DisplayedCells};
     public PaymentForm(PaymentService service,ApprovalService approvals,string token,ContractRecord contract)
     {
-        _service=service;_approvals=approvals;_token=token;_contract=contract;Text=$"Paiements — {contract.Reference}";Size=new(950,550);StartPosition=FormStartPosition.CenterParent;
+        _service=service;_approvals=approvals;_token=token;_contract=contract;Text=$"Paiements — {contract.ShortReference}";Size=new(950,550);StartPosition=FormStartPosition.CenterParent;
         var top=new TableLayoutPanel{Dock=DockStyle.Top,ColumnCount=1,RowCount=2,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(12,8,12,8)};
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         top.RowStyles.Add(new RowStyle(SizeType.AutoSize));top.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -92,7 +92,7 @@ internal sealed class PaymentEditor : StyledForm
     {
         Text="Enregistrer un paiement";Size=new(520,550);StartPosition=FormStartPosition.CenterParent;var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(24)};Controls.Add(panel);
         void Field(string label,Control c){panel.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new(0,8,0,3)});panel.Controls.Add(c);}
-        panel.Controls.Add(new Label { Text=$"{contract.ClientName} — {contract.Reference}\nPrix : {contract.Price:N0} FCFA    Versé : {contract.Paid:N0} FCFA\nReste à payer : {contract.Remaining:N0} FCFA", AutoSize=true, ForeColor=UiTheme.Text, Margin=new Padding(0,0,0,12) });
+        panel.Controls.Add(new Label { Text=$"{contract.ClientName} — {contract.ShortReference}\nPrix : {contract.Price:N0} FCFA    Versé : {contract.Paid:N0} FCFA\nReste à payer : {contract.Remaining:N0} FCFA", AutoSize=true, ForeColor=UiTheme.Text, Margin=new Padding(0,0,0,12) });
         Field("Montant FCFA *",_amount);Field("Date *",_date);Field("Mode de paiement *",_method);Field("Référence de transaction",_reference);Field("Observation",_notes);
         var save=new Button{Text="Enregistrer le paiement",AutoSize=true,Margin=new(0,16,0,0)};save.Click+=(_,_)=>{if(!long.TryParse(_amount.Text,out var amount)||amount<=0||string.IsNullOrWhiteSpace(_method.Text)){MessageBox.Show("Saisissez un montant entier positif et le mode de paiement.");return;}try{_ = PaymentService.Validate(new("validation",contract.Id,amount,Date,_method.Text,_reference.Text,_notes.Text));}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Close();};UiTheme.AddBottomAction(this,save);
     }

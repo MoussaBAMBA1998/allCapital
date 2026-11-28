@@ -60,11 +60,12 @@ FROM payments p JOIN contracts c ON c.id=p.contract_id WHERE p.id=$id
     public IReadOnlyList<ApprovalRecord> List()
     {
         using var db=database.Open();using var cmd=db.CreateCommand();cmd.CommandText="""
-SELECT a.id,a.kind,a.target_id,a.proposed_data,a.request_reason,requester.username,a.requested_at,a.status,decider.username,a.decided_at,a.decision_reason
+SELECT a.id,a.kind,a.target_id,a.proposed_data,a.request_reason,requester.username,a.requested_at,a.status,decider.username,a.decided_at,a.decision_reason,CASE WHEN a.kind='DeliveryCorrection' THEN a.target_id ELSE p.contract_id END
 FROM approval_requests a JOIN accounts requester ON requester.id=a.requested_by LEFT JOIN accounts decider ON decider.id=a.decided_by
+LEFT JOIN payments p ON a.kind='PaymentCorrection' AND p.id=a.target_id
 WHERE a.kind IN ('PaymentCorrection','DeliveryCorrection','ExpenseCorrection') ORDER BY a.id DESC
 """;using var r=cmd.ExecuteReader();var result=new List<ApprovalRecord>();
-        while(r.Read())result.Add(new(r.GetInt64(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6),r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.IsDBNull(10)?null:r.GetString(10)));return result;
+        while(r.Read())result.Add(new(r.GetInt64(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6),r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.IsDBNull(10)?null:r.GetString(10),r.IsDBNull(11)?null:r.GetInt64(11)));return result;
     }
     public void Decide(long requestId,bool approve,string? reason,long actorId)
     {

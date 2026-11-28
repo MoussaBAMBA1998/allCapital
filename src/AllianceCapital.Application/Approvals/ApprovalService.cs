@@ -6,7 +6,7 @@ namespace AllianceCapital.Application.Approvals;
 public sealed record PaymentCorrection(long PaymentId,long Amount,DateOnly Date,string Method,string? TransactionReference,string? Notes,string Reason);
 public sealed record ExpenseCorrection(long ExpenseId,ExpenseInput Proposed,string Reason);
 public sealed record DeliveryCorrection(long ContractId,DateOnly Date,string? Notes,string Reason);
-public sealed record ApprovalRecord(long Id,string Kind,long TargetId,string ProposedData,string Reason,string RequestedBy,string RequestedAt,string Status,string? DecidedBy,string? DecidedAt,string? DecisionReason);
+public sealed record ApprovalRecord(long Id,string Kind,long TargetId,string ProposedData,string Reason,string RequestedBy,string RequestedAt,string Status,string? DecidedBy,string? DecidedAt,string? DecisionReason, long? ContractId = null);
 public interface IApprovalRepository
 {
     long RequestPayment(PaymentCorrection input,long actorId);

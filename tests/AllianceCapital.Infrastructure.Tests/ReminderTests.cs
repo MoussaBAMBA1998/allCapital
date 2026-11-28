@@ -49,6 +49,7 @@ INSERT INTO motorcycles(brand,model,chassis,reference_price,stock_date,status) V
         _payments.Record(_standard,new("first-month",contract.Id,100,anchor,"Espèces",null,null));
         On(anchor.AddDays(29));
         var reminder = Assert.Single(_reminders.List(_standard),r=>r.ContractId==contract.Id);
+        Assert.Equal(contract.ShortReference,reminder.ContractReference);
         Assert.Equal(new DateOnly(2027,12,10),reminder.ScheduledDate);
         Assert.Equal(new DateOnly(2027,12,11),reminder.DueDate);
         On(anchor.AddDays(38));

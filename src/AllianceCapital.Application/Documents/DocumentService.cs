@@ -5,12 +5,8 @@ namespace AllianceCapital.Application.Documents;
 public sealed record DocumentInput(string Name,string FileName,long? ClientId,long? MotorcycleId,long? ContractId,bool HandedOver,DateOnly? HandedOverDate,string? Notes);
 public sealed record DocumentRecord(long Id,string Name,string FileName,long? ClientId,long? MotorcycleId,long? ContractId,string Association,bool HandedOver,DateOnly? HandedOverDate,string? Notes,long SizeBytes);
 public sealed record DocumentPreview(byte[] Png,int Pages,int Page);
-public enum HandoverKind { TemporaryPlate, DepositReceipt, FinalPlate }
-public sealed record DocumentHandover(long ContractId, HandoverKind Kind, DateOnly Date);
 public interface IDocumentRepository
 {
-    IReadOnlyList<DocumentHandover> Handovers(long contractId);
-    void SaveHandovers(long contractId, IReadOnlyDictionary<HandoverKind,DateOnly?> dates, long actorId);
     DocumentRecord Import(DocumentInput input,byte[] content,long actorId);
     IReadOnlyList<DocumentRecord> List(string search);
     (string FileName,byte[] Content) Read(long id);
@@ -58,20 +54,5 @@ public sealed class DocumentService(IDocumentRepository repository,IDocumentRend
         var actor=sessions.RequireDaily(token);if(id<=0||(!handedOver&&date.HasValue)||notes?.Length>2000)throw new ArgumentException("Statut, date ou observation invalide.");
         repository.UpdateStatus(id,handedOver,date,notes?.Trim(),actor.Id);
     }
-    public IReadOnlyList<DocumentHandover> Handovers(string token,long contractId)
-    {
-        sessions.RequireDaily(token);
-        return repository.Handovers(contractId);
-    }
-
-    public void SaveHandovers(string token,long contractId,IReadOnlyDictionary<HandoverKind,DateOnly?> dates)
-    {
-        var actor = sessions.RequireDaily(token);
-        if (contractId <= 0 || dates.Keys.Any(kind=>!Enum.IsDefined(kind)) ||
-            dates.Values.Any(date=>date > DateOnly.FromDateTime(DateTime.Today)))
-            throw new ArgumentException("Sélectionnez un contrat et des dates de remise effectives.");
-        repository.SaveHandovers(contractId,dates,actor.Id);
-    }
-
     public DocumentPreview Preview(string token,long id,int page=0){sessions.RequireDaily(token);if(id<=0||page<0)throw new ArgumentOutOfRangeException();var d=repository.Read(id);return renderer.Render(d.FileName,d.Content,page);}
 }

@@ -4,6 +4,8 @@ public enum ContractKind { Historical, Credit, Installment }
 
 public static class ContractRules
 {
+    public static string ShortReference(long id) => "CTR-" + id.ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+
     public static long RequiredForDelivery(ContractKind kind, long price, long initialAmount) => kind switch
     {
         ContractKind.Credit => initialAmount,

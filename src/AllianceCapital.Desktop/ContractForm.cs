@@ -1,3 +1,4 @@
+using AllianceCapital.Application.Documents;
 using AllianceCapital.Domain.Contracts;
 using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Clients;
@@ -13,12 +14,20 @@ internal sealed class ContractForm : StyledForm
     private readonly ContractService _service; private readonly ClientService _clients;private readonly MotorcycleService _bikes;private readonly string _token;private readonly PaymentService _payments;private readonly ApprovalService _approvals;
     private readonly TextBox _search=new(){Width=200};
     private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,AllowUserToAddRows=false,BackgroundColor=Color.White,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.DisplayedCells};
-    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,string token)
+    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,RegistrationService registrations,string token)
     {
         _service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
         var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var deliver=new Button{Text="Remise",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};var correction=new Button{Text="Corriger remise",AutoSize=true};
-        bar.Controls.AddRange([_search,find,create,deliver,cancel,payment,correction]);Controls.Add(_grid);Controls.Add(bar);
+        bar.Controls.AddRange([_search,find,create,deliver,cancel,payment,correction]);
+        var tabs = new TabControl { Dock=DockStyle.Fill };
+        var contracts = new TabPage("Contrats");
+        contracts.Controls.Add(_grid);
+        contracts.Controls.Add(bar);
+        var registration = new TabPage("Plaque et récépissé");
+        registration.Controls.Add(new RegistrationPanel(registrations,service,token) { Dock=DockStyle.Fill });
+        tabs.TabPages.AddRange([contracts,registration]);
+        Controls.Add(tabs);
         find.Click+=(_,_)=>RefreshList();create.Click+=(_,_)=>CreateContract();deliver.Click+=(_,_)=>Deliver();cancel.Click+=(_,_)=>Cancel();payment.Click+=(_,_)=>Payments();correction.Click+=(_,_)=>RequestDeliveryCorrection();Shown+=(_,_)=>RefreshList();
     }
     private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Select(c=>new Row(c)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les contrats.");}}
@@ -49,14 +58,14 @@ internal sealed class ContractForm : StyledForm
     {
         var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
         if(c.DeliveryDate is null){MessageBox.Show("Aucune remise enregistrée.");return;}
-        using var editor=new DeliveryCorrectionEditor(c.DeliveryDate.Value,c.DeliveryNotes,c.ContractDate,c.Months);if(editor.ShowDialog(this)!=DialogResult.OK)return;
+        using var editor=new DeliveryCorrectionEditor(c.DeliveryDate.Value,c.DeliveryNotes,c.ContractDate,c.Months) { Text=$"Corriger la remise — {c.ShortReference}" };if(editor.ShowDialog(this)!=DialogResult.OK)return;
         try{_approvals.RequestDelivery(_token,new(c.Id,editor.Date,editor.Notes,editor.Reason));MessageBox.Show("Demande transmise à l'administrateur.");}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Demande non enregistrée. Vérifiez qu'aucune demande n'est déjà en attente.");}
     }
     private void Deliver()
     {
         var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
-        using var editor=new DeliveryEditor(c.ContractDate,c.Months);if(editor.ShowDialog(this)!=DialogResult.OK)return;
+        using var editor=new DeliveryEditor(c.ContractDate,c.Months) { Text=$"Remise de la moto — {c.ShortReference}" };if(editor.ShowDialog(this)!=DialogResult.OK)return;
         try{_service.Deliver(_token,c.Id,editor.Date,editor.Notes);RefreshList();}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}
         catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible d'enregistrer la remise.");}
@@ -65,7 +74,7 @@ internal sealed class ContractForm : StyledForm
     {
         var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
         using var editor=new CancellationEditor(c.DeliveryDate is not null);if(editor.ShowDialog(this)!=DialogResult.OK)return;
-        if(MessageBox.Show($"Annuler le contrat {c.Reference} ? Cette action sera conservée dans l'historique.","Confirmer",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        if(MessageBox.Show($"Annuler le contrat {c.ShortReference} ? Cette action sera conservée dans l'historique.","Confirmer",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
         try{_service.Cancel(_token,c.Id,editor.ReturnVerified,editor.Reason);RefreshList();}
         catch(UnauthorizedAccessException){MessageBox.Show("Seul l'administrateur peut annuler un contrat.");}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(Exception){MessageBox.Show("Annulation impossible.");}
@@ -73,7 +82,7 @@ internal sealed class ContractForm : StyledForm
     private sealed class Row(ContractRecord r)
     {
         [System.ComponentModel.Browsable(false)]public ContractRecord Record{get;}=r;
-        public string Référence=>Record.Reference;public string Client=>Record.ClientName;public string Moto=>Record.MotorcycleName;
+        public string Référence=>Record.ShortReference;public string Client=>Record.ClientName;public string Moto=>Record.MotorcycleName;
         public string Type=>Record.Kind switch { ContractKind.Credit=>"Crédit", ContractKind.Installment=>"Tempérament", _=>"Historique" };
         public long Prix=>Record.Price;public long Versé=>Record.Paid;public long Reste=>Record.Remaining;public int Mois=>Record.Months;
         public string Remise=>Record.DeliveryDate?.ToString("dd/MM/yyyy")??"—";public string Échéance=>Record.DueDate?.ToString("dd/MM/yyyy")??"—";public string Statut=>Record.Status;

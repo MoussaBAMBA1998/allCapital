@@ -1,3 +1,4 @@
+using AllianceCapital.Domain.Contracts;
 using AllianceCapital.Desktop.Theme;
 using System.Text.Json;
 using AllianceCapital.Application.Approvals;
@@ -31,7 +32,8 @@ internal sealed class ApprovalForm : StyledForm
     private sealed class Row(ApprovalRecord r)
     {
         [System.ComponentModel.Browsable(false)]public ApprovalRecord Record{get;}=r;
-        public long Numéro=>Record.Id;public string Type=>Record.Kind switch {"PaymentCorrection"=>"Paiement","ExpenseCorrection"=>"Dépense",_=>"Remise"};public long Cible=>Record.TargetId;
+        public long Numéro=>Record.Id;public string Type=>Record.Kind switch {"PaymentCorrection"=>"Paiement","ExpenseCorrection"=>"Dépense",_=>"Remise"};public string Contrat=>Record.ContractId is { } id ? ContractRules.ShortReference(id) : "—";
+        public long? Paiement=>Record.Kind=="PaymentCorrection" ? Record.TargetId : null;
         public string DemandéPar=>Record.RequestedBy;public string DemandéLe=>Record.RequestedAt;public string Statut=>Record.Status switch {"Pending"=>"En attente","Approved"=>"Approuvée","Rejected"=>"Rejetée",_=>Record.Status};public string DécidéPar=>Record.DecidedBy??"";public string MotifDécision=>Record.DecisionReason??"";
     }
 }
@@ -43,9 +45,11 @@ internal sealed class RequestDetails : StyledForm
         var text=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Font=new("Segoe UI",10)};Controls.Add(text);
         var fields=new Dictionary<string,string>{{"ContractId","Contrat"},{"OldAmount","Ancien montant FCFA"},{"OldDate","Ancienne date"},{"OldMethod","Ancien mode"},{"OldReference","Ancienne référence"},{"OldNotes","Ancienne observation"},{"Amount","Nouveau montant FCFA"},{"Date","Nouvelle date"},{"Method","Nouveau mode"},{"Reference","Nouvelle référence"},{"Notes","Nouvelle observation"}};
         using var doc=JsonDocument.Parse(r.ProposedData);
-        var lines=new List<string>{$"Type : {(r.Kind switch {"PaymentCorrection"=>"Correction de paiement","ExpenseCorrection"=>"Correction de dépense",_=>"Correction de remise"})}",$"Enregistrement : {r.TargetId}",$"Demandé par : {r.RequestedBy} le {r.RequestedAt}",$"Motif de la demande : {r.Reason}",""};
+        var lines=new List<string>{$"Type : {(r.Kind switch {"PaymentCorrection"=>"Correction de paiement","ExpenseCorrection"=>"Correction de dépense",_=>"Correction de remise"})}",$"Contrat : {(r.ContractId is { } id ? ContractRules.ShortReference(id) : "—")}",$"Demandé par : {r.RequestedBy} le {r.RequestedAt}",$"Motif de la demande : {r.Reason}",""};
+        if (r.Kind == "PaymentCorrection") lines.Add($"Paiement n° {r.TargetId}");
         foreach(var prop in doc.RootElement.EnumerateObject())
         {
+            if (prop.Name == "ContractId") continue;
             if(prop.Value.ValueKind==JsonValueKind.Object){lines.Add(prop.Name=="Original"?"DÉPENSE ORIGINALE":"PROPOSITION DE CORRECTION");foreach(var item in prop.Value.EnumerateObject())lines.Add($"  {item.Name} : {(item.Value.ValueKind==JsonValueKind.Null?"—":item.Value.ToString())}");lines.Add("");}
             else lines.Add($"{(fields.TryGetValue(prop.Name,out var label)?label:prop.Name)} : {(prop.Value.ValueKind==JsonValueKind.Null?"—":prop.Value.ToString())}");
         }
