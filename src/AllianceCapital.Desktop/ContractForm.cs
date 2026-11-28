@@ -15,9 +15,10 @@ internal sealed class ContractForm : StyledForm
     private readonly ContractService _service; private readonly ClientService _clients;private readonly MotorcycleService _bikes;private readonly string _token;private readonly PaymentService _payments;private readonly ApprovalService _approvals;
     private readonly TextBox _search=new(){Width=200};
     private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,AllowUserToAddRows=false,BackgroundColor=Color.White,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.DisplayedCells};
-    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,RegistrationService registrations,string token)
+    private readonly IReadOnlySet<long>? _ids;
+    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,RegistrationService registrations,string token,IReadOnlySet<long>? ids=null,bool showRegistration=false)
     {
-        _service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
+        _ids=ids;_service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
         var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var delivery=new Button{Text="Remise moto",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};
         var openRegistration = new Button { Text="Plaque et récépissé",AutoSize=true };
@@ -38,7 +39,7 @@ internal sealed class ContractForm : StyledForm
         contracts.Controls.Add(_grid);
         contracts.Controls.Add(bar);
         var registration = new TabPage("Plaque et récépissé");
-        var registrationPanel = new RegistrationPanel(registrations,service,token) { Dock=DockStyle.Fill };
+        var registrationPanel = new RegistrationPanel(registrations,service,token,ids) { Dock=DockStyle.Fill };
         registration.Controls.Add(registrationPanel);
         openRegistration.Click += (_, _) =>
         {
@@ -48,9 +49,10 @@ internal sealed class ContractForm : StyledForm
         };
         tabs.TabPages.AddRange([contracts,registration]);
         Controls.Add(tabs);
+        if(showRegistration) tabs.SelectedTab=registration;
         find.Click+=(_,_)=>RefreshList();create.Click+=(_,_)=>CreateContract();delivery.Click+=(_,_)=>ManageDelivery();cancel.Click+=(_,_)=>Cancel();payment.Click+=(_,_)=>Payments();Shown+=(_,_)=>RefreshList();
     }
-    private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Select(c=>new Row(c)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les contrats.");}}
+    private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Where(c=>_ids?.Contains(c.Id)??true).Select(c=>new Row(c)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les contrats.");}}
     private ContractRecord? Selected()=> (_grid.CurrentRow?.DataBoundItem as Row)?.Record;
     private void CreateContract()
     {

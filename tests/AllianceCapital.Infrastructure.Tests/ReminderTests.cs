@@ -70,6 +70,23 @@ INSERT INTO motorcycles(brand,model,chassis,reference_price,stock_date,status) V
         Assert.Equal(7,rows.Select(r=>r.Id).Distinct().Count());var reopened=new ReminderService(new SqliteReminderRepository(_db),_sessions,_clock);
         Assert.Equal(rows.Select(x=>x.Id),reopened.List(_admin).Select(x=>x.Id));
     }
+    [Fact]
+    public void DashboardKeepsCurrentPendingRemindersWhenBrowsingHistory()
+    {
+        var today=_due.AddDays(15);
+        On(today);
+        var rows=_reminders.List(_standard);
+        var dashboard=new AllianceCapital.Application.Dashboard.DashboardAnalytics(
+            new AllianceCapital.Infrastructure.Dashboard.SqliteDashboardRepository(_db),_sessions);
+        var history=dashboard.Load(_standard,new(2025,1),today);
+        Assert.Equal(7,history.Data.PendingReminders);
+        Assert.Single(history.Priority);
+        Assert.Empty(history.PeriodPayments);
+        Assert.All(_reminders.List(_standard),r=>Assert.Null(r.HandledAt));
+        _reminders.MarkHandled(_standard,rows[0].Id);
+        Assert.Equal(6,dashboard.Load(_standard,new(2027,null),today).Data.PendingReminders);
+    }
+
     [Fact]public void ExplicitHandlingPreservesHistoryAndPaymentDoesNotMarkOthersHandled()
     {
         On(_due);var rows=_reminders.List(_standard);_reminders.MarkHandled(_standard,rows[0].Id);Assert.Throws<InvalidOperationException>(()=>_reminders.MarkHandled(_admin,rows[0].Id));

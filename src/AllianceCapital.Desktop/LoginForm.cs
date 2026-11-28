@@ -21,6 +21,7 @@ internal sealed class LoginForm : StyledForm
     private readonly ApprovalService _approvals;
 
     private readonly ReminderService _reminders;
+    private readonly AllianceCapital.Application.Dashboard.DashboardAnalytics _dashboard;
     private readonly RegistrationService _registrations;
     private readonly TableLayoutPanel _panel;
     private readonly Image _logo;
@@ -31,9 +32,9 @@ internal sealed class LoginForm : StyledForm
     private readonly TextBox _adminConfirm = new() { UseSystemPasswordChar = true };
     private readonly TextBox _standardPassword = new() { UseSystemPasswordChar = true };
     private readonly TextBox _standardConfirm = new() { UseSystemPasswordChar = true };
-    public LoginForm(IAccountService accounts, SessionService sessions, ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, ReminderService reminders, RegistrationService registrations)
+    public LoginForm(IAccountService accounts, SessionService sessions, ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, ReminderService reminders, RegistrationService registrations, AllianceCapital.Application.Dashboard.DashboardAnalytics dashboard)
     {
-        _accounts = accounts; _sessions = sessions; _clients = clients; _motorcycles = motorcycles; _contracts = contracts; _payments = payments; _approvals = approvals;  _reminders = reminders; _registrations = registrations;
+        _dashboard=dashboard; _accounts = accounts; _sessions = sessions; _clients = clients; _motorcycles = motorcycles; _contracts = contracts; _payments = payments; _approvals = approvals;  _reminders = reminders; _registrations = registrations;
         Text = "Alliance Capital — Connexion"; StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(480, 540); Size = new Size(550, 660); Font = new Font("Segoe UI", 10);
 #if ALLIANCE_DEMO
@@ -109,7 +110,7 @@ internal sealed class LoginForm : StyledForm
                 change.ShowDialog(this);_sessions.Logout(token);return;
             }
             Hide();
-            try { using var window = new MainShell(_clients, _motorcycles, _contracts, _payments, _approvals, _reminders, _registrations, _sessions, token); window.ShowDialog(this); }
+            try { using var window = new MainShell(_clients, _motorcycles, _contracts, _payments, _approvals, _reminders, _registrations, _sessions, token, _dashboard); window.ShowDialog(this); }
             finally { _sessions.Logout(token); Show(); }
         }
         catch (Exception) { MessageBox.Show("Connexion impossible. Veuillez réessayer."); }

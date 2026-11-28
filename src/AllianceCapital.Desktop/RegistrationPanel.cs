@@ -8,7 +8,7 @@ internal sealed class RegistrationPanel : UserControl
     private readonly ComboBox _selector = new() { Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Client et contrat" };
     private readonly TextBox _search = new() { Dock=DockStyle.Top,PlaceholderText="Référence, client ou châssis",AccessibleName="Rechercher un contrat" };
 
-    public RegistrationPanel(RegistrationService service,ContractService contracts,string token)
+    public RegistrationPanel(RegistrationService service,ContractService contracts,string token,IReadOnlySet<long>? ids=null)
     {
         var fields = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(20) };
         Controls.Add(fields);
@@ -17,13 +17,14 @@ internal sealed class RegistrationPanel : UserControl
         void RefreshContracts()
         {
             var selected = (_selector.SelectedItem as Choice)?.Contract.Id;
-            var choices = contracts.Search(token,_search.Text).Select(contract=>new Choice(contract)).ToList();
+            var choices = contracts.Search(token,_search.Text).Where(c=>ids?.Contains(c.Id)??true).Select(contract=>new Choice(contract)).ToList();
             _selector.BeginUpdate();
             try
             {
                 _selector.Items.Clear();
                 _selector.Items.AddRange(choices.ToArray());
                 if (selected is { } id) _selector.SelectedIndex = choices.FindIndex(c=>c.Contract.Id==id);
+                else if(ids is not null && choices.Count>0) _selector.SelectedIndex=0;
             }
             finally { _selector.EndUpdate(); }
         }

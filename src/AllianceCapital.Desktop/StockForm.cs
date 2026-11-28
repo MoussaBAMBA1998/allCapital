@@ -9,15 +9,16 @@ internal sealed class StockForm : StyledForm
     private readonly MotorcycleService _service; private readonly string _token;
     private readonly TextBox _search=new(){Width=200};
     private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,AllowUserToAddRows=false,BackgroundColor=Color.White};
-    public StockForm(MotorcycleService service,string token)
+    private readonly IReadOnlySet<long>? _ids;
+    public StockForm(MotorcycleService service,string token,IReadOnlySet<long>? ids=null)
     {
-        _service=service;_token=token;Text="Motos et stock — développement";Size=new(1000,650);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
+        _ids=ids;_service=service;_token=token;Text="Motos et stock — développement";Size=new(1000,650);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
         var find=new Button{Text="Rechercher",AutoSize=true};var add=new Button{Text="Nouvelle moto",AutoSize=true};var edit=new Button{Text="Modifier",AutoSize=true};
         bar.Controls.AddRange([_search,find,add,edit]);Controls.Add(_grid);Controls.Add(bar);
         find.Click+=(_,_)=>RefreshList();add.Click+=(_,_)=>Edit(null);edit.Click+=(_,_)=>{if(_grid.CurrentRow?.DataBoundItem is Row r)Edit(r.Record);else MessageBox.Show("Sélectionnez une moto.");};Shown+=(_,_)=>RefreshList();
     }
-    private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Select(r=>new Row(r)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger le stock.");}}
+    private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Where(r=>_ids?.Contains(r.Id)??true).Select(r=>new Row(r)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger le stock.");}}
     private void Edit(MotorcycleRecord? record)
     {
         using var editor=new MotorcycleEditor(record?.Details);

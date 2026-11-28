@@ -85,12 +85,12 @@ AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)
         using var cmd=db.CreateCommand(); cmd.Transaction=tx; cmd.CommandText=Select+" WHERE c.id=$id"; cmd.Parameters.AddWithValue("$id",id);
         using var r=cmd.ExecuteReader(); return r.Read()?Map(r):throw new InvalidOperationException("Contrat introuvable.");
     }
-    private const string Select="""
+    internal const string Select="""
 SELECT c.id,c.reference,c.client_id,cl.first_name||' '||cl.last_name,c.motorcycle_id,m.brand||' '||m.model||' ('||m.chassis||')',
 c.price,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.contract_id=c.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)),0),
 c.contract_date,c.months,c.terms,c.delivery_date,c.cancelled,c.delivery_notes,c.kind,c.initial_amount,c.first_payment_date,c.fixed_schedule FROM contracts c JOIN clients cl ON cl.id=c.client_id JOIN motorcycles m ON m.id=c.motorcycle_id
 """;
-    private static ContractRecord Map(SqliteDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetInt64(4),r.GetString(5),r.GetInt64(6),r.GetInt64(7),DateOnly.ParseExact(r.GetString(8),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt32(9),r.IsDBNull(10)?null:r.GetString(10),r.IsDBNull(11)?null:DateOnly.ParseExact(r.GetString(11),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt64(12)!=0,r.IsDBNull(13)?null:r.GetString(13),Enum.Parse<ContractKind>(r.GetString(14)),r.GetInt64(15),
+    internal static ContractRecord Map(SqliteDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetInt64(4),r.GetString(5),r.GetInt64(6),r.GetInt64(7),DateOnly.ParseExact(r.GetString(8),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt32(9),r.IsDBNull(10)?null:r.GetString(10),r.IsDBNull(11)?null:DateOnly.ParseExact(r.GetString(11),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt64(12)!=0,r.IsDBNull(13)?null:r.GetString(13),Enum.Parse<ContractKind>(r.GetString(14)),r.GetInt64(15),
         r.IsDBNull(16)?null:DateOnly.ParseExact(r.GetString(16),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt64(17)!=0);
     private static void Audit(SqliteConnection db,SqliteTransaction tx,long actor,string action,long id,object details)
     {

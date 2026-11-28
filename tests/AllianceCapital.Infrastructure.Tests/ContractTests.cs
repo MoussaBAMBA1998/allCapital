@@ -71,6 +71,32 @@ public sealed class ContractTests : IDisposable
     }
 
     [Fact]
+    public void DashboardSnapshotReflectsApprovedCorrectionAndExistingApprovalPermissions()
+    {
+        var date=new DateOnly(2027,1,1);
+        var c=_contracts.Create(_standard,new(_client,_bike,300_000,date,6,null,ContractKind.Installment));
+        _payments.Record(_standard,new("dashboard",c.Id,20_000,date,"Espèces",null,null));
+        var service=new DashboardAnalytics(new AllianceCapital.Infrastructure.Dashboard.SqliteDashboardRepository(_db),_sessions);
+        var approvals=new ApprovalService(new SqliteApprovalRepository(_db),_sessions);
+        var id=approvals.RequestPayment(_standard,new(Assert.Single(_payments.History(_standard,c.Id)).Id,
+            100_000,date.AddMonths(1),"Espèces",null,null,"Correction fictive"));
+        var period=new ReportingPeriod(2027,1);
+        Assert.Throws<UnauthorizedAccessException>(()=>service.Load("invalide",period,date));
+        Assert.Equal(1,service.Load(_standard,period,date).Data.PendingCorrections);
+        Assert.Throws<UnauthorizedAccessException>(()=>approvals.Decide(_standard,id,true,"Validation"));
+        Assert.Equal(1,service.Load(_admin,period,date).Data.PendingCorrections);
+        approvals.Decide(_admin,id,true,"Validation");
+        var jan=service.Load(_admin,period,date.AddMonths(2));
+        Assert.Equal(0,jan.Data.PendingCorrections);
+        Assert.Empty(jan.PeriodPayments);
+        Assert.Equal(0,jan.Rate);
+        var feb=service.Load(_standard,new(2027,2),date.AddMonths(2));
+        Assert.Equal(100_000,feb.Cash);
+        Assert.Equal(200_000,feb.Remaining);
+        Assert.Single(feb.PeriodPayments);
+    }
+
+    [Fact]
     public void LegacyAndNewReferencesAreSearchableStableAndUntruncated()
     {
         using (var db = _db.Open())

@@ -61,8 +61,9 @@ internal static class Program
             var payments = new PaymentService(new SqlitePaymentRepository(database), sessions);
             var approvals = new ApprovalService(new SqliteApprovalRepository(database), sessions);
             var reminders = new ReminderService(new SqliteReminderRepository(database), sessions);
+            var dashboard = new AllianceCapital.Application.Dashboard.DashboardAnalytics(new AllianceCapital.Infrastructure.Dashboard.SqliteDashboardRepository(database),sessions);
             var registrations = new RegistrationService(new SqliteRegistrationRepository(database), sessions);
-            System.Windows.Forms.Application.Run(new LoginForm(accounts, sessions, clients, motorcycles, contracts, payments, approvals, reminders, registrations));
+            System.Windows.Forms.Application.Run(new LoginForm(accounts, sessions, clients, motorcycles, contracts, payments, approvals, reminders, registrations, dashboard));
         }
         catch (Exception)
         {

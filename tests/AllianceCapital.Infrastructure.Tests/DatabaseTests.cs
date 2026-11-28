@@ -96,6 +96,11 @@ VALUES(1,'TwoDaysBefore','2025-12-31','2026-01-01',1);
         }
         _db.Initialize();
         Assert.True(_db.VerifyIntegrity());
+        var data=new AllianceCapital.Infrastructure.Dashboard.SqliteDashboardRepository(_db).Read();
+        var report=new AllianceCapital.Application.Dashboard.DashboardReport(data,new(2024,1),new(2026,1,3));
+        Assert.Equal(25,report.Cash);
+        Assert.Equal(75,report.Overdue);
+        Assert.Null(Assert.Single(data.Clients).Created);
         using var check = _db.Open();
         using var query = check.CreateCommand();
         query.CommandText = """

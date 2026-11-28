@@ -26,41 +26,59 @@ internal static class UiIcons
     }
 }
 
-internal sealed class KpiCard : Panel
+internal sealed class KpiCard : Button
 {
-    private readonly Label _value;
-    private readonly Label _title;
+    private readonly string _title;
+    private readonly int _icon;
+    private string _value="—", _note="";
+    private Color _accent=UiTheme.Navy;
+
     public KpiCard(string title,int icon)
     {
-        BackColor=UiTheme.Page;Margin=Padding.Empty;Padding=new Padding(18,16,18,16);DoubleBuffered=true;
-        var iconView=new IconView(icon){Dock=DockStyle.Right,Width=40};
-        _title=new Label{Text=title,Dock=DockStyle.Fill,Font=UiTheme.Semibold,ForeColor=UiTheme.Secondary,TextAlign=ContentAlignment.MiddleLeft};
-        var top=new Panel{Dock=DockStyle.Top,Height=40,BackColor=Color.White};top.Controls.Add(_title);top.Controls.Add(iconView);
-        _value=new Label{Text="—",Dock=DockStyle.Fill,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=UiTheme.Text,BackColor=Color.White,TextAlign=ContentAlignment.MiddleRight,AutoEllipsis=false};
-        Controls.Add(_value);Controls.Add(top);
+        _title=title; _icon=icon; AccessibleName=title; DoubleBuffered=true;
+        FlatStyle=FlatStyle.Flat; FlatAppearance.BorderSize=0; TabStop=false;
     }
-    public void SetValue(string value){_value.Text=value;AccessibleDescription=$"{value}";}
-    public int RequiredWidth => Math.Max(220,Math.Max(
-        TextRenderer.MeasureText(_value.Text,_value.Font,new Size(int.MaxValue,int.MaxValue),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width+56,
-        TextRenderer.MeasureText(_title.Text,_title.Font,new Size(int.MaxValue,int.MaxValue),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width+88));
-    protected override void OnPaintBackground(PaintEventArgs e)
+
+    public void SetValue(string value,string note,Color accent)
     {
-        e.Graphics.Clear(UiTheme.Page);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        using var path=Rounded(ClientRectangle,12);using var brush=new SolidBrush(Color.White);using var pen=new Pen(UiTheme.Border);
-        e.Graphics.FillPath(brush,path);e.Graphics.DrawPath(pen,path);
+        _value=value; _note=note; _accent=accent;
+        AccessibleDescription=$"{value} · {note}";
     }
-    private static GraphicsPath Rounded(Rectangle r,int radius)
+
+    public int ValueWidth => TextRenderer.MeasureText(_value,UiTheme.Heading).Width+LogicalToDeviceUnits(24);
+
+    private const TextFormatFlags Flags=TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix;
+    private int TextHeight(string text,Font font,int width)=>
+        TextRenderer.MeasureText(text,font,new Size(Math.Max(1,width),int.MaxValue),Flags).Height;
+
+    public override Size GetPreferredSize(Size proposedSize)
     {
-        var p=new GraphicsPath();int d=radius*2; r.Width--;r.Height--;
-        p.AddArc(r.Left,r.Top,d,d,180,90);p.AddArc(r.Right-d,r.Top,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.Left,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;
+        int pad=LogicalToDeviceUnits(10),width=proposedSize.Width-2*pad;
+        int height=TextHeight(_title,UiTheme.Semibold,width-3*pad)+TextHeight(_value,UiTheme.Heading,width)+TextHeight(_note,UiTheme.Body,width);
+        return new(proposedSize.Width,height+4*pad);
     }
-    private sealed class IconView(int icon):Control
+
+    protected override void OnPaint(PaintEventArgs e)
     {
-        protected override void OnPaint(PaintEventArgs e)
+        var g=e.Graphics;
+        g.Clear(UiTheme.Page);g.SmoothingMode=SmoothingMode.AntiAlias;
+        int pad=LogicalToDeviceUnits(10), width=Width-2*pad, d=2*pad;
+        if(Width<=d||Height<=d)return;
+        using var path=new GraphicsPath();
+        path.AddArc(0,0,d,d,180,90);path.AddArc(Width-1-d,0,d,d,270,90);
+        path.AddArc(Width-1-d,Height-1-d,d,d,0,90);path.AddArc(0,Height-1-d,d,d,90,90);path.CloseFigure();
+        using var border=new Pen(Focused || (TabStop && ClientRectangle.Contains(PointToClient(MousePosition))) ? UiTheme.Navy:UiTheme.Border);
+        g.FillPath(Brushes.White,path);g.DrawPath(border,path);
+        int y=pad;
+        void Draw(string text,Font font,int w,Color color)
         {
-            base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-            using var bg=new SolidBrush(ColorTranslator.FromHtml("#EAF0F7"));e.Graphics.FillEllipse(bg,0,0,38,38);
-            UiIcons.Draw(e.Graphics,icon,new Rectangle(8,8,22,22),UiTheme.Navy);
+            int h=TextHeight(text,font,w);
+            TextRenderer.DrawText(g,text,font,new Rectangle(pad,y,w,h),color,Flags);
+            y+=h+pad/2;
         }
+        UiIcons.Draw(g,_icon,new(Width-pad-d,pad,d,d),_accent);
+        Draw(_title,UiTheme.Semibold,width-3*pad,UiTheme.Secondary);
+        Draw(_value,UiTheme.Heading,width,_accent);
+        Draw(_note,UiTheme.Body,width,UiTheme.Secondary);
     }
 }
