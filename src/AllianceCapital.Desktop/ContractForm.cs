@@ -19,15 +19,20 @@ internal sealed class ContractForm : StyledForm
     {
         _service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
-        var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var deliver=new Button{Text="Remise",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};var correction=new Button{Text="Corriger remise",AutoSize=true};
+        var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var delivery=new Button{Text="Remise moto",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};
         var openRegistration = new Button { Text="Plaque et récépissé",AutoSize=true };
-        var settings = new Button { Text="Paramètres du contrat",AutoSize=true };
-        settings.Click += (_, _) =>
+        _grid.CellDoubleClick += (_, e) =>
         {
-            if (Selected() is { } contract) ContractScheduleForm.ShowFor(this,_payments,_token,contract);
-            else MessageBox.Show("Sélectionnez un contrat.");
+            if (e.RowIndex >= 0 && _grid.Rows[e.RowIndex].DataBoundItem is Row row)
+                ContractScheduleForm.ShowFor(this,_payments,_token,row.Record);
         };
-        bar.Controls.AddRange([openRegistration,_search,find,create,deliver,cancel,payment,correction,settings]);
+        _grid.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter || Selected() is not { } contract) return;
+            e.SuppressKeyPress = true;
+            ContractScheduleForm.ShowFor(this,_payments,_token,contract);
+        };
+        bar.Controls.AddRange([openRegistration,_search,find,create,delivery,cancel,payment]);
         var tabs = new TabControl { Dock=DockStyle.Fill,Multiline=true };
         var contracts = new TabPage("Contrats");
         contracts.Controls.Add(_grid);
@@ -43,7 +48,7 @@ internal sealed class ContractForm : StyledForm
         };
         tabs.TabPages.AddRange([contracts,registration]);
         Controls.Add(tabs);
-        find.Click+=(_,_)=>RefreshList();create.Click+=(_,_)=>CreateContract();deliver.Click+=(_,_)=>Deliver();cancel.Click+=(_,_)=>Cancel();payment.Click+=(_,_)=>Payments();correction.Click+=(_,_)=>RequestDeliveryCorrection();Shown+=(_,_)=>RefreshList();
+        find.Click+=(_,_)=>RefreshList();create.Click+=(_,_)=>CreateContract();delivery.Click+=(_,_)=>ManageDelivery();cancel.Click+=(_,_)=>Cancel();payment.Click+=(_,_)=>Payments();Shown+=(_,_)=>RefreshList();
     }
     private void RefreshList(){try{_grid.DataSource=_service.Search(_token,_search.Text).Select(c=>new Row(c)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les contrats.");}}
     private ContractRecord? Selected()=> (_grid.CurrentRow?.DataBoundItem as Row)?.Record;
@@ -69,17 +74,30 @@ internal sealed class ContractForm : StyledForm
         try{using var window=new PaymentForm(_payments,_approvals,_token,c);window.ShowDialog(this);RefreshList();}
         catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les paiements.");}
     }
-    private void RequestDeliveryCorrection()
+    private void ManageDelivery()
     {
-        var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
-        if(c.DeliveryDate is null){MessageBox.Show("Aucune remise enregistrée.");return;}
-        using var editor=new DeliveryCorrectionEditor(c.DeliveryDate.Value,c.DeliveryNotes,c.ContractDate,c.Months) { Text=$"Corriger la remise — {c.ShortReference}" };if(editor.ShowDialog(this)!=DialogResult.OK)return;
+        if (Selected() is not { } contract)
+        {
+            MessageBox.Show("Sélectionnez un contrat.");
+            return;
+        }
+        if (contract.Cancelled)
+        {
+            MessageBox.Show("Ce contrat est annulé.");
+            return;
+        }
+        if (contract.DeliveryDate is { } deliveryDate) RequestDeliveryCorrection(contract,deliveryDate);
+        else Deliver(contract);
+    }
+
+    private void RequestDeliveryCorrection(ContractRecord c,DateOnly deliveryDate)
+    {
+        using var editor=new DeliveryCorrectionEditor(deliveryDate,c.DeliveryNotes,c.ContractDate,c.Months) { Text=$"Corriger la remise — {c.ShortReference}" };if(editor.ShowDialog(this)!=DialogResult.OK)return;
         try{_approvals.RequestDelivery(_token,new(c.Id,editor.Date,editor.Notes,editor.Reason));MessageBox.Show("Demande transmise à l'administrateur.");}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Demande non enregistrée. Vérifiez qu'aucune demande n'est déjà en attente.");}
     }
-    private void Deliver()
+    private void Deliver(ContractRecord c)
     {
-        var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
         using var editor=new DeliveryEditor(c.ContractDate,c.Months) { Text=$"Remise de la moto — {c.ShortReference}" };if(editor.ShowDialog(this)!=DialogResult.OK)return;
         try{_service.Deliver(_token,c.Id,editor.Date,editor.Notes);RefreshList();}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}
