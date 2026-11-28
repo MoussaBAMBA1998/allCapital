@@ -19,6 +19,7 @@ ALTER TABLE clients DROP COLUMN witness_location;
 ALTER TABLE clients DROP COLUMN witness_cnib;
 ALTER TABLE clients DROP COLUMN map_location;
 ALTER TABLE clients DROP COLUMN cnib;
+ALTER TABLE contracts DROP COLUMN fixed_schedule;
 ALTER TABLE contracts DROP COLUMN first_payment_date;
 ALTER TABLE contracts DROP COLUMN initial_amount;
 ALTER TABLE contracts DROP COLUMN kind;

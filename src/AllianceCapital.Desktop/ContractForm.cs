@@ -1,3 +1,4 @@
+using AllianceCapital.Domain.Reminders;
 using AllianceCapital.Application.Documents;
 using AllianceCapital.Domain.Contracts;
 using AllianceCapital.Desktop.Theme;
@@ -20,7 +21,13 @@ internal sealed class ContractForm : StyledForm
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
         var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var deliver=new Button{Text="Remise",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};var correction=new Button{Text="Corriger remise",AutoSize=true};
         var openRegistration = new Button { Text="Plaque et récépissé",AutoSize=true };
-        bar.Controls.AddRange([openRegistration,_search,find,create,deliver,cancel,payment,correction]);
+        var settings = new Button { Text="Paramètres du contrat",AutoSize=true };
+        settings.Click += (_, _) =>
+        {
+            if (Selected() is { } contract) ContractScheduleForm.ShowFor(this,_payments,_token,contract);
+            else MessageBox.Show("Sélectionnez un contrat.");
+        };
+        bar.Controls.AddRange([openRegistration,_search,find,create,deliver,cancel,payment,correction,settings]);
         var tabs = new TabControl { Dock=DockStyle.Fill,Multiline=true };
         var contracts = new TabPage("Contrats");
         contracts.Controls.Add(_grid);
@@ -105,7 +112,12 @@ internal sealed class ContractEditor : StyledForm
     private readonly ComboBox _kind=new(){DropDownStyle=ComboBoxStyle.DropDownList};
     private ContractKind Kind => _kind.SelectedIndex == 0 ? ContractKind.Credit : ContractKind.Installment;private readonly DateTimePicker _date=new(){Format=DateTimePickerFormat.Short};
     private sealed record Option(long Id,string Label){public override string ToString()=>Label;}
-    public ContractInput Value=>new(((Option)_client.SelectedItem!).Id,((Option)_bike.SelectedItem!).Id,long.Parse(_price.Text),DateOnly.FromDateTime(_date.Value),Kind==ContractKind.Credit ? (int)_months.Value : (int)_installmentMonths.SelectedItem!,_terms.Text,Kind,
+    private sealed record BikeOption(MotorcycleRecord Record)
+    {
+        public override string ToString() => $"{Record.Details.Brand} {Record.Details.Model} — {Record.Details.Chassis}";
+    }
+    private int Months => Kind==ContractKind.Credit ? (int)_months.Value : (int)_installmentMonths.SelectedItem!;
+    public ContractInput Value=>new(((Option)_client.SelectedItem!).Id,((BikeOption)_bike.SelectedItem!).Record.Id,long.Parse(_price.Text),DateOnly.FromDateTime(_date.Value),Months,_terms.Text,Kind,
         Kind==ContractKind.Credit ? long.Parse(_initial.Text) : 0);
     public ContractEditor(IReadOnlyList<ClientRecord> clients,IReadOnlyList<MotorcycleRecord> bikes)
     {
@@ -134,8 +146,13 @@ internal sealed class ContractEditor : StyledForm
             int width=_client.Items.Cast<object>().Select(item=>TextRenderer.MeasureText(item.ToString(),_client.Font).Width+45).DefaultIfEmpty(_client.Width).Max();
             _client.DropDownWidth=Math.Max(_client.Width,Math.Min(width,Screen.FromControl(_client).WorkingArea.Width-40));
         };
-        foreach(var b in bikes)_bike.Items.Add(new Option(b.Id,$"{b.Details.Brand} {b.Details.Model} — {b.Details.Chassis}"));
-        Field("Rechercher un client",customerSearch);Field("Client *",_client);Field("Moto disponible *",_bike);Field("Prix convenu en FCFA *",_price);Field("Date du contrat *",_date);_kind.Items.AddRange(["Crédit","Tempérament"]);_kind.SelectedIndex=0;
+        foreach (var bike in bikes) _bike.Items.Add(new BikeOption(bike));
+        _bike.SelectedIndexChanged += (_, _) =>
+        {
+            _price.Text = _bike.SelectedItem is BikeOption bike
+                ? bike.Record.Details.ReferencePrice.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
+        };
+        Field("Rechercher un client",customerSearch);Field("Client *",_client);Field("Moto disponible *",_bike);Field("Prix de la moto (FCFA) *",_price);Field("Date du contrat *",_date);_kind.Items.AddRange(["Crédit","Tempérament"]);_kind.SelectedIndex=0;
         _installmentMonths.Items.AddRange([6,12]);_installmentMonths.SelectedIndex=0;
         Field("Type de contrat *",_kind);
         var duration=new FlowLayoutPanel{AutoSize=true};
@@ -156,16 +173,25 @@ internal sealed class ContractEditor : StyledForm
         panel.Controls.Add(estimate);
         void EstimatePayment()
         {
-            estimate.Visible = Kind == ContractKind.Installment;
-            if (Kind != ContractKind.Installment || !long.TryParse(_price.Text,out long price) || price <= 0) { estimate.Text=""; return; }
-            int months = (int)_installmentMonths.SelectedItem!;
-            long monthly = price/months;
-            estimate.Text = price%months == 0
-                ? $"Mensualité initiale : {monthly:N0} FCFA"
-                : $"Mensualités initiales : {monthly:N0} à {monthly+1:N0} FCFA";
+            estimate.Text = "";
+            if (!long.TryParse(_price.Text,out long price) || price <= 0) return;
+            long initial = 0;
+            if (Kind==ContractKind.Credit &&
+                (!long.TryParse(_initial.Text,out initial) || initial <= 0 || initial > price)) return;
+            long financed = price - initial;
+            if (financed == 0) { estimate.Text = "Aucune mensualité après la somme initiale."; return; }
+            if (financed < Months) { estimate.Text = "Le montant doit permettre au moins 1 FCFA par échéance."; return; }
+            var amounts = FixedSchedule.Amounts(financed,Months);
+            estimate.Text = amounts[0] == amounts[^1]
+                ? $"{Months} échéance(s) de {amounts[0]:N0} FCFA"
+                : $"Première échéance : {amounts[0]:N0} FCFA\nPuis : {amounts[1]:N0} FCFA par échéance";
+            if (amounts.Length > 2 && amounts[1] != amounts[^1])
+                estimate.Text = $"Première échéance : {amounts[0]:N0} FCFA\nPuis : de {amounts[^1]:N0} à {amounts[1]:N0} FCFA";
         }
         _kind.SelectedIndexChanged+=(_,_)=>EstimatePayment();
         _price.TextChanged+=(_,_)=>EstimatePayment();
+        _initial.TextChanged+=(_,_)=>EstimatePayment();
+        _months.ValueChanged+=(_,_)=>EstimatePayment();
         _installmentMonths.SelectedIndexChanged+=(_,_)=>EstimatePayment();
         EstimatePayment();
         Field("Conditions",_terms);

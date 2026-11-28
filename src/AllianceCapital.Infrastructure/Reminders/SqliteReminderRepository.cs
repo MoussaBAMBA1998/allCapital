@@ -10,20 +10,21 @@ namespace AllianceCapital.Infrastructure.Reminders;
 
 public sealed class SqliteReminderRepository(Database database):IReminderRepository
 {
-    private sealed record Contract(long Id,string Client,string Phone,string Moto,long Remaining,DateOnly? Due,bool Cancelled, ContractKind Kind, int Months, long Price, long InitialAmount, DateOnly? Anchor);
+    private sealed record Contract(long Id,string Client,string Phone,string Moto,long Remaining,DateOnly? Due,bool Cancelled, ContractKind Kind, int Months, long Price, long InitialAmount, DateOnly? Anchor, DateOnly ContractDate, bool FixedSchedule);
     public IReadOnlyList<ReminderRecord> RefreshAndList(DateOnly today)
     {
         using var db=database.Open();using var tx=db.BeginTransaction(deferred:false);using var cmd=db.CreateCommand();cmd.Transaction=tx;
         cmd.CommandText="""
 SELECT c.id,cl.first_name||' '||cl.last_name,cl.phone1,m.brand||' '||m.model,c.price,
 COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.contract_id=c.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)),0),
-c.delivery_date,c.months,c.cancelled,c.kind,c.initial_amount,c.first_payment_date FROM contracts c JOIN clients cl ON cl.id=c.client_id JOIN motorcycles m ON m.id=c.motorcycle_id
+c.delivery_date,c.months,c.cancelled,c.kind,c.initial_amount,c.first_payment_date,c.contract_date,c.fixed_schedule FROM contracts c JOIN clients cl ON cl.id=c.client_id JOIN motorcycles m ON m.id=c.motorcycle_id
 """;
         var contracts=new Dictionary<long,Contract>();using(var r=cmd.ExecuteReader())while(r.Read())
         {
             DateOnly? due=r.IsDBNull(6)?null:ContractRules.DueDate(DateOnly.ParseExact(r.GetString(6),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt32(7));
             contracts.Add(r.GetInt64(0),new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),checked(r.GetInt64(4)-r.GetInt64(5)),due,r.GetInt64(8)!=0,Enum.Parse<ContractKind>(r.GetString(9)),r.GetInt32(7),r.GetInt64(4),r.GetInt64(10),
-                r.IsDBNull(11)?null:DateOnly.ParseExact(r.GetString(11),"yyyy-MM-dd",CultureInfo.InvariantCulture)));
+                r.IsDBNull(11)?null:DateOnly.ParseExact(r.GetString(11),"yyyy-MM-dd",CultureInfo.InvariantCulture),
+                DateOnly.ParseExact(r.GetString(12),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt64(13)!=0));
         }
         var installments = new Dictionary<(long Contract, DateOnly Due), long>();
         void Insert(long contract, string kind, DateOnly date, DateOnly due)
@@ -62,10 +63,15 @@ ORDER BY payment_date,id
             using (var rows = paymentQuery.ExecuteReader())
                 while (rows.Read()) payments.Add(new(DateOnly.ParseExact(rows.GetString(0),"yyyy-MM-dd",CultureInfo.InvariantCulture),rows.GetInt64(1)));
 
-            foreach (var item in MonthlySchedule.Calculate(anchor,c.Months,c.Price,c.InitialAmount,payments))
+            var schedule = c.FixedSchedule
+                ? FixedSchedule.Allocate(c.ContractDate,anchor,c.Months,c.Price,c.InitialAmount,payments)
+                    .Where(item=>item.Number>0)
+                    .Select(item=>new Installment(item.Due!.Value,item.Amount,item.Unpaid,item.SettledOn))
+                : MonthlySchedule.Calculate(anchor,c.Months,c.Price,c.InitialAmount,payments);
+            foreach (var item in schedule)
             {
                 installments[(c.Id,item.Due)] = item.Unpaid;
-                if (c.Cancelled || item.Amount == 0) continue;
+                if (c.Cancelled || item.Amount == 0 || (c.FixedSchedule && item.Unpaid == 0)) continue;
                 var reminder = item.Due.AddDays(-1);
                 var through = item.SettledOn is { } paid ? paid.AddDays(-1) : today;
                 if (reminder <= through) Insert(c.Id,"Monthly",reminder,item.Due);

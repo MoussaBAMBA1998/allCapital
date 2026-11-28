@@ -33,7 +33,7 @@ public sealed class DemoProfileTests : IDisposable
             using (var command = db.CreateCommand())
             {
                 command.CommandText = "PRAGMA user_version";
-                Assert.Equal(7L,command.ExecuteScalar());
+                Assert.Equal(8L,command.ExecuteScalar());
                 command.CommandText = "SELECT count(*) FROM accounts";
                 Assert.Equal(2L,command.ExecuteScalar());
                 command.CommandText = "SELECT count(*) FROM clients WHERE home_photo IS NOT NULL";

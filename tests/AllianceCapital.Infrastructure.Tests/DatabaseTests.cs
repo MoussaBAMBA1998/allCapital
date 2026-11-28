@@ -18,13 +18,38 @@ public sealed class DatabaseTests : IDisposable
     public void Dispose() { SqliteConnection.ClearAllPools(); Directory.Delete(_dir, true); }
 
     [Fact]
+    public void VersionSevenKeepsExistingContractOnItsOriginalScheduleRule()
+    {
+        using (var db = _db.Open())
+        using (var cmd = db.CreateCommand())
+        {
+            cmd.CommandText = """
+ALTER TABLE contracts DROP COLUMN fixed_schedule;
+PRAGMA user_version=7;
+INSERT INTO clients(reference,first_name,last_name,phone1,phone2,address,witness_first_name,witness_last_name,witness_phone1,witness_phone2)
+ VALUES('C','A','B','1','2','X','C','D','3','4');
+INSERT INTO motorcycles(brand,model,chassis,reference_price,stock_date,status) VALUES('A','B','C',1200,'2024-01-01','SoldAwaitingDelivery');
+INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months,kind,first_payment_date)
+ VALUES('CT',1,1,1200,'2024-01-01',6,'Installment','2024-01-02');
+""";
+            cmd.ExecuteNonQuery();
+        }
+        _db.Initialize();
+        var contract = Assert.Single(new AllianceCapital.Infrastructure.Contracts.SqliteContractRepository(_db).Search("CT"));
+        Assert.False(contract.FixedSchedule);
+        Assert.Equal(new DateOnly(2024,1,2),contract.FirstPaymentDate);
+        Assert.Equal(1200,contract.Price);
+        Assert.True(_db.VerifyIntegrity());
+    }
+
+    [Fact]
     public void InitializeIsIdempotentAndDatabaseIsValid()
     {
         _db.Initialize();
         Assert.True(_db.VerifyIntegrity());
         using var db = _db.Open();
         using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA user_version";
-        Assert.Equal(7L, (long)cmd.ExecuteScalar()!);
+        Assert.Equal(8L, (long)cmd.ExecuteScalar()!);
     }
 
     [Fact]

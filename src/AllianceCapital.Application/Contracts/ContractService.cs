@@ -7,7 +7,7 @@ public sealed record ContractInput(long ClientId, long MotorcycleId, long Price,
     ContractKind Kind = ContractKind.Historical, long InitialAmount = 0);
 public sealed record ContractRecord(long Id, string Reference, long ClientId, string ClientName, long MotorcycleId, string MotorcycleName,
     long Price, long Paid, DateOnly ContractDate, int Months, string? Terms, DateOnly? DeliveryDate, bool Cancelled, string? DeliveryNotes,
-    ContractKind Kind = ContractKind.Historical, long InitialAmount = 0, DateOnly? FirstPaymentDate = null)
+    ContractKind Kind = ContractKind.Historical, long InitialAmount = 0, DateOnly? FirstPaymentDate = null, bool FixedSchedule = false)
 {
     public string ShortReference => ContractRules.ShortReference(Id);
     public long Remaining => checked(Price-Paid);
@@ -40,6 +40,9 @@ public sealed class ContractService(IContractRepository repository, SessionServi
             (input.Kind != ContractKind.Credit && input.InitialAmount != 0) ||
             (input.Kind == ContractKind.Installment && input.Months is not (6 or 12)))
             throw new ArgumentException("Crédit : 1 à 12 mois et somme initiale positive au plus égale au prix. Tempérament : 6 ou 12 mois.");
+        long financed = input.Price - input.InitialAmount;
+        if (input.Kind != ContractKind.Historical && financed > 0 && financed < input.Months)
+            throw new ArgumentException("Le montant à échelonner doit permettre au moins 1 FCFA par échéance.");
         try
         {
             if (input.Kind == ContractKind.Historical) _ = ContractRules.DueDate(input.ContractDate,input.Months);

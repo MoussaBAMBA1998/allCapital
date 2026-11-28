@@ -19,14 +19,15 @@ public sealed class SqliteContractRepository(Database database) : IContractRepos
         cmd.Parameters.AddWithValue("$id",input.MotorcycleId);
         if(cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("Moto indisponible.");
         cmd.Parameters.Clear(); cmd.CommandText="""
-INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months,terms,kind,initial_amount)
-VALUES($ref,$client,$moto,$price,$date,$months,$terms,$kind,$initial); SELECT last_insert_rowid();
+INSERT INTO contracts(reference,client_id,motorcycle_id,price,contract_date,months,terms,kind,initial_amount,fixed_schedule)
+VALUES($ref,$client,$moto,$price,$date,$months,$terms,$kind,$initial,$fixed); SELECT last_insert_rowid();
 """;
         var reference="CON-"+Guid.NewGuid().ToString("N").ToUpperInvariant();
         cmd.Parameters.AddWithValue("$ref",reference); cmd.Parameters.AddWithValue("$client",input.ClientId); cmd.Parameters.AddWithValue("$moto",input.MotorcycleId);
         cmd.Parameters.AddWithValue("$price",input.Price); cmd.Parameters.AddWithValue("$date",Date(input.ContractDate)); cmd.Parameters.AddWithValue("$months",input.Months); cmd.Parameters.AddWithValue("$terms",(object?)input.Terms??DBNull.Value);
         cmd.Parameters.AddWithValue("$kind",input.Kind.ToString());
         cmd.Parameters.AddWithValue("$initial",input.InitialAmount);
+        cmd.Parameters.AddWithValue("$fixed",input.Kind != ContractKind.Historical ? 1 : 0);
         var id=(long)cmd.ExecuteScalar()!; Audit(db,tx,actorId,"ContractCreated",id,new { reference,input.ClientId,input.MotorcycleId,input.Price,input.Months });
         var contract=Get(db,tx,id); tx.Commit(); return contract;
     }
@@ -87,10 +88,10 @@ AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)
     private const string Select="""
 SELECT c.id,c.reference,c.client_id,cl.first_name||' '||cl.last_name,c.motorcycle_id,m.brand||' '||m.model||' ('||m.chassis||')',
 c.price,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.contract_id=c.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)),0),
-c.contract_date,c.months,c.terms,c.delivery_date,c.cancelled,c.delivery_notes,c.kind,c.initial_amount,c.first_payment_date FROM contracts c JOIN clients cl ON cl.id=c.client_id JOIN motorcycles m ON m.id=c.motorcycle_id
+c.contract_date,c.months,c.terms,c.delivery_date,c.cancelled,c.delivery_notes,c.kind,c.initial_amount,c.first_payment_date,c.fixed_schedule FROM contracts c JOIN clients cl ON cl.id=c.client_id JOIN motorcycles m ON m.id=c.motorcycle_id
 """;
     private static ContractRecord Map(SqliteDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetInt64(4),r.GetString(5),r.GetInt64(6),r.GetInt64(7),DateOnly.ParseExact(r.GetString(8),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt32(9),r.IsDBNull(10)?null:r.GetString(10),r.IsDBNull(11)?null:DateOnly.ParseExact(r.GetString(11),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt64(12)!=0,r.IsDBNull(13)?null:r.GetString(13),Enum.Parse<ContractKind>(r.GetString(14)),r.GetInt64(15),
-        r.IsDBNull(16)?null:DateOnly.ParseExact(r.GetString(16),"yyyy-MM-dd",CultureInfo.InvariantCulture));
+        r.IsDBNull(16)?null:DateOnly.ParseExact(r.GetString(16),"yyyy-MM-dd",CultureInfo.InvariantCulture),r.GetInt64(17)!=0);
     private static void Audit(SqliteConnection db,SqliteTransaction tx,long actor,string action,long id,object details)
     {
         using var cmd=db.CreateCommand(); cmd.Transaction=tx; cmd.CommandText="INSERT INTO audit_events(actor_id,occurred_at,action,entity_type,entity_id,details) VALUES($a,$t,$action,'Contract',$id,$d)";

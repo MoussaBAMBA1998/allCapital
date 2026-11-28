@@ -1,4 +1,3 @@
-using AllianceCapital.Domain.Reminders;
 using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Contracts;
 using AllianceCapital.Application.Approvals;
@@ -19,8 +18,8 @@ internal sealed class PaymentForm : StyledForm
         var label=new Label{Text=$"{contract.ClientName} — Prix {contract.Price:N0} FCFA — Versé {contract.Paid:N0} FCFA — Reste {contract.Remaining:N0} FCFA",AutoSize=true};
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true};
         var add=new Button{Text="Enregistrer un paiement",AutoSize=true};var correction=new Button{Text="Demander une correction",AutoSize=true};
-        var schedule = new Button { Text="Voir les échéances",Visible=contract.FirstPaymentDate is not null };
-        schedule.Click += (_, _) => ShowSchedule();
+        var schedule = new Button { Text="Voir les échéances",Visible=contract.FixedSchedule || contract.FirstPaymentDate is not null };
+        schedule.Click += (_, _) => ContractScheduleForm.ShowFor(this,_service,_token,_contract);
         actions.Controls.AddRange([add,correction,schedule]);top.Controls.Add(label,0,0);top.Controls.Add(actions,0,1);
         top.SizeChanged+=(_,_)=>label.MaximumSize=new Size(Math.Max(1,top.ClientSize.Width-top.Padding.Horizontal),0);
         correction.Click+=(_,_)=>RequestCorrection();Controls.Add(_grid);Controls.Add(top);
@@ -32,27 +31,6 @@ internal sealed class PaymentForm : StyledForm
         [System.ComponentModel.Browsable(false)]public PaymentHistoryItem Record{get;}=p;
         public string Référence=>Record.Reference;public DateOnly Date=>Record.Date;public long Montant=>Record.Amount;public string Mode=>Record.Method;public string Statut=>Record.Reversed?"Annulé":"Valide";
     }
-    private void ShowSchedule()
-    {
-        if (_contract.FirstPaymentDate is not { } anchor) return;
-        try
-        {
-            var today = DateOnly.FromDateTime(DateTime.Today);
-            var payments = _service.History(_token,_contract.Id)
-                .Where(p=>!p.Reversed && p.Date<=today).Select(p=>new ScheduledPayment(p.Date,p.Amount));
-            var schedule = MonthlySchedule.Calculate(anchor,_contract.Months,_contract.Price,_contract.InitialAmount,payments);
-            using var window = new StyledForm { Text="Échéances du contrat",Size=new(620,520),StartPosition=FormStartPosition.CenterParent };
-            window.Controls.Add(new DataGridView
-            {
-                Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,
-                AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
-                DataSource=schedule.Select(e=>new { Échéance=e.Due.ToString("d"),Prévu=e.Amount,Reste=e.Unpaid }).ToList()
-            });
-            window.ShowDialog(this);
-        }
-        catch (Exception) { MessageBox.Show("Impossible d’afficher les échéances."); }
-    }
-
     private void RequestCorrection()
     {
         if(_grid.CurrentRow?.DataBoundItem is not PaymentRow selected){MessageBox.Show("Sélectionnez un paiement.");return;}

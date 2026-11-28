@@ -1,3 +1,4 @@
+using AllianceCapital.Domain.Reminders;
 using AllianceCapital.Application.Security;
 using AllianceCapital.Domain.Payments;
 using AllianceCapital.Domain.Security;
@@ -9,11 +10,16 @@ public sealed record ContractPaymentState(long Price, long Paid, bool Cancelled)
 public sealed record PaymentReceipt(string Reference, long Amount, long NewBalance);
 public sealed record PaymentHistoryItem(long Id, string Reference, long Amount, DateOnly Date, string Method, string? TransactionReference, string? Notes, bool Reversed);
 
+public sealed record PaymentScheduleData(DateOnly ContractDate, DateOnly? Anchor, int Months, long Price,
+    long InitialAmount, bool Fixed, IReadOnlyList<ScheduledPayment> Payments);
+public sealed record PaymentScheduleView(bool Fixed, IReadOnlyList<FixedInstallment> Rows);
+
 /// <summary>The repository executes the callback within one write transaction.</summary>
 public interface IPaymentRepository
 {
     T InTransaction<T>(Func<IPaymentTransaction, T> work);
     IReadOnlyList<PaymentHistoryItem> GetHistory(long contractId);
+    PaymentScheduleData GetSchedule(long contractId);
 }
 
 public interface IPaymentTransaction
@@ -32,6 +38,18 @@ public sealed class PaymentService(IPaymentRepository repository, SessionService
         if (contractId <= 0) throw new ArgumentOutOfRangeException(nameof(contractId));
         return repository.GetHistory(contractId);
     }
+    public PaymentScheduleView Schedule(string token,long contractId,DateOnly today)
+    {
+        sessions.RequireDaily(token);
+        var data = repository.GetSchedule(contractId);
+        if (data.Fixed)
+            return new(true,FixedSchedule.Allocate(data.ContractDate,data.Anchor,data.Months,data.Price,data.InitialAmount,data.Payments));
+        if (data.Anchor is not { } anchor) return new(false,[]);
+        var rows = MonthlySchedule.Calculate(anchor,data.Months,data.Price,data.InitialAmount,data.Payments.Where(p=>p.Date<=today))
+            .Select((e,i)=>new FixedInstallment(i+1,e.Due,e.Amount,e.Amount-e.Unpaid,e.SettledOn)).ToArray();
+        return new(false,rows);
+    }
+
     public static PaymentRequest Validate(PaymentRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

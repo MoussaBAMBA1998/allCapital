@@ -38,6 +38,39 @@ public sealed class ContractTests : IDisposable
     private ContractRecord Create()=>_contracts.Create(_standard,new(_client,_bike,1000,new DateOnly(2027,1,1),1,"conditions"));
     private string Status()=>Assert.Single(_motorcycles.Search(_admin,"")).Status;
     [Fact]
+    public void FixedScheduleRefreshesAfterCorrectionAndSettlesBeforeExplicitDelivery()
+    {
+        var date = new DateOnly(2027,1,1);
+        var contract = _contracts.Create(_standard,new(_client,_bike,300_000,date,6,null,ContractKind.Installment));
+        Assert.True(contract.FixedSchedule);
+        Assert.Equal(2000,Assert.Single(_motorcycles.Search(_standard,"")).Details.ReferencePrice);
+        var preview = _payments.Schedule(_standard,contract.Id,date);
+        Assert.Null(preview.Rows[0].Due);
+        Assert.Equal(300_000,preview.Rows.Sum(row=>row.Amount));
+        _payments.Record(_standard,new("first",contract.Id,20_000,date,"Espèces",null,null));
+        var before = _payments.Schedule(_standard,contract.Id,date).Rows;
+        Assert.Equal(date.AddDays(30),before[0].Due);
+        Assert.Equal(30_000,before[0].Unpaid);
+
+        var payment = Assert.Single(_payments.History(_standard,contract.Id));
+        var approvals = new ApprovalService(new SqliteApprovalRepository(_db),_sessions);
+        var request = approvals.RequestPayment(_standard,new(payment.Id,100_000,date.AddDays(1),"Espèces",null,null,"Montant de test"));
+        approvals.Decide(_admin,request,true,"Validation");
+        var after = _payments.Schedule(_standard,contract.Id,date.AddDays(1)).Rows;
+        Assert.Equal(before.Select(row=>(row.Due,row.Amount)),after.Select(row=>(row.Due,row.Amount)));
+        Assert.Equal(0,after[1].Unpaid);
+        Assert.Equal(200_000,after.Sum(row=>row.Unpaid));
+
+        Assert.Throws<ArgumentOutOfRangeException>(()=>_payments.Record(_standard,new("excess",contract.Id,200_001,date.AddDays(2),"Espèces",null,null)));
+        Assert.Equal(0,_payments.Record(_standard,new("last",contract.Id,200_000,date.AddDays(2),"Espèces",null,null)).NewBalance);
+        var settled = Assert.Single(_contracts.Search(_standard,contract.ShortReference));
+        Assert.Equal("Soldé",settled.Status);
+        Assert.Null(settled.DeliveryDate);
+        _contracts.Deliver(_standard,contract.Id,date.AddDays(2),null);
+        Assert.Equal("Delivered",Status());
+    }
+
+    [Fact]
     public void LegacyAndNewReferencesAreSearchableStableAndUntruncated()
     {
         using (var db = _db.Open())

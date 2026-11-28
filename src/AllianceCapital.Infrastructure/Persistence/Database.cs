@@ -29,7 +29,7 @@ public sealed class Database
         check.Transaction = transaction;
         check.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(check.ExecuteScalar());
-        if (version > 7) throw new InvalidOperationException("La base de données provient d'une version plus récente.");
+        if (version > 8) throw new InvalidOperationException("La base de données provient d'une version plus récente.");
         if (version == 0)
         {
             using var command = connection.CreateCommand();
@@ -118,6 +118,16 @@ CREATE TABLE account_recovery (
  retry_after INTEGER NOT NULL DEFAULT 0
 );
 PRAGMA user_version=7;
+""";
+            command.ExecuteNonQuery();
+        }
+        if (version <= 7)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+ALTER TABLE contracts ADD COLUMN fixed_schedule INTEGER NOT NULL DEFAULT 0 CHECK(fixed_schedule IN (0,1));
+PRAGMA user_version=8;
 """;
             command.ExecuteNonQuery();
         }

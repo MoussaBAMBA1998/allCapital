@@ -1,3 +1,4 @@
+using AllianceCapital.Domain.Reminders;
 using System.Globalization;
 using System.Text.Json;
 using AllianceCapital.Application.Payments;
@@ -24,6 +25,35 @@ public sealed class SqlitePaymentRepository(Database database) : IPaymentReposit
         cmd.Parameters.AddWithValue("$id",contractId); using var reader=cmd.ExecuteReader(); var result=new List<PaymentHistoryItem>();
         while(reader.Read())result.Add(new(reader.GetInt64(0),reader.GetString(1),reader.GetInt64(2),DateOnly.ParseExact(reader.GetString(3),"yyyy-MM-dd",CultureInfo.InvariantCulture),reader.GetString(4),reader.IsDBNull(5)?null:reader.GetString(5),reader.IsDBNull(6)?null:reader.GetString(6),reader.GetInt64(7)!=0));
         return result;
+    }
+
+    public PaymentScheduleData GetSchedule(long contractId)
+    {
+        using var db = database.Open();
+        using var tx = db.BeginTransaction(deferred:true);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("$id",contractId);
+        cmd.CommandText = "SELECT contract_date,first_payment_date,months,price,initial_amount,fixed_schedule FROM contracts WHERE id=$id";
+        var payments = new List<ScheduledPayment>();
+        PaymentScheduleData data;
+        static DateOnly Date(string value) => DateOnly.ParseExact(value,"yyyy-MM-dd",CultureInfo.InvariantCulture);
+        using (var row = cmd.ExecuteReader())
+        {
+            if (!row.Read()) throw new InvalidOperationException("Contrat introuvable.");
+            data = new(Date(row.GetString(0)),row.IsDBNull(1)?null:Date(row.GetString(1)),
+                row.GetInt32(2),row.GetInt64(3),row.GetInt64(4),row.GetInt64(5)!=0,payments);
+        }
+
+        cmd.CommandText = """
+SELECT p.payment_date,p.amount FROM payments p WHERE p.contract_id=$id
+AND NOT EXISTS (SELECT 1 FROM payment_reversals r WHERE r.payment_id=p.id)
+ORDER BY p.payment_date,p.id
+""";
+        using (var rows = cmd.ExecuteReader())
+            while (rows.Read()) payments.Add(new(Date(rows.GetString(0)),rows.GetInt64(1)));
+        tx.Commit();
+        return data;
     }
 
     private sealed class Transaction(SqliteConnection db, SqliteTransaction transaction) : IPaymentTransaction

@@ -46,7 +46,7 @@ public sealed class DatabaseSnapshotPrototypeTests:IDisposable
     {
         _db.Initialize();
         Assert.Throws<InvalidDataException>(()=>DatabaseSnapshotPrototype.Create(_db,Passphrase));
-        Assert.True(_db.VerifyIntegrity());using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="PRAGMA user_version";Assert.Equal  (7L,c.ExecuteScalar());
+        Assert.True(_db.VerifyIntegrity());using var db=_db.Open();using var c=db.CreateCommand();c.CommandText="PRAGMA user_version";Assert.Equal  (8L,c.ExecuteScalar());
     }
     [Fact]public void SnapshotIncludesCommittedWalChanges()
     {
