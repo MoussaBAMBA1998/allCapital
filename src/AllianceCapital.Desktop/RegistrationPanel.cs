@@ -1,4 +1,5 @@
 using AllianceCapital.Application.Contracts;
+using AllianceCapital.Desktop.Theme;
 using AllianceCapital.Application.Documents;
 
 namespace AllianceCapital.Desktop;
@@ -12,6 +13,7 @@ internal sealed class RegistrationPanel : UserControl
     {
         var fields = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(20) };
         Controls.Add(fields);
+        fields.Controls.Add(WorkspaceLayout.Section("Rechercher et sélectionner un contrat"));
         fields.Controls.Add(new Label { Text="Rechercher un contrat",AutoSize=true });
         fields.Controls.Add(_search);
         void RefreshContracts()
@@ -53,13 +55,16 @@ internal sealed class RegistrationPanel : UserControl
         var dates = new Dictionary<HandoverKind,(CheckBox Remis,DateTimePicker Date)>();
         void Add(HandoverKind kind,string label)
         {
-            fields.Controls.Add(new Label { Text=label,AutoSize=true });
+            var piece=new TableLayoutPanel { Dock=DockStyle.Top,ColumnCount=1,AutoSize=true,Padding=new(8),Margin=new(0,6,0,4),BackColor=UiTheme.Card };
+            piece.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            piece.Controls.Add(WorkspaceLayout.Section(label));
             var handedOver = new CheckBox { Text="Remis",AutoSize=true,AccessibleName=$"{label} remis" };
-            var date = new DateTimePicker { Format=DateTimePickerFormat.Short,Enabled=false,AccessibleName=$"Date de remise : {label}" };
+            var date = new DateTimePicker { Format=DateTimePickerFormat.Custom,CustomFormat="dd/MM/yyyy",Enabled=false,AccessibleName=$"Date de remise : {label}" };
             handedOver.CheckedChanged += (_, _) => date.Enabled = handedOver.Checked;
             var row = new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=true };
-            row.Controls.AddRange([handedOver,date]);
-            fields.Controls.Add(row);
+            row.Controls.AddRange([handedOver,new Label{Text="Date de remise",AutoSize=true,Anchor=AnchorStyles.Left},date]);
+            piece.Controls.Add(row);
+            fields.Controls.Add(piece);
             dates.Add(kind,(handedOver,date));
         }
         fields.Controls.Add(new Label { Text="Cochez « Remis » puis indiquez la date pour chaque pièce remise.",AutoSize=true });

@@ -12,17 +12,19 @@ internal sealed class PaymentForm : StyledForm
     public PaymentForm(PaymentService service,ApprovalService approvals,string token,ContractRecord contract)
     {
         _service=service;_approvals=approvals;_token=token;_contract=contract;Text=$"Paiements — {contract.ShortReference}";Size=new(950,550);StartPosition=FormStartPosition.CenterParent;
-        var top=new TableLayoutPanel{Dock=DockStyle.Top,ColumnCount=1,RowCount=2,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(12,8,12,8)};
+        var top=new TableLayoutPanel{Dock=DockStyle.Top,ColumnCount=1,RowCount=3,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(12,8,12,8)};
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         top.RowStyles.Add(new RowStyle(SizeType.AutoSize));top.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var label=new Label{Text=$"{contract.ClientName} — Prix {contract.Price:N0} FCFA — Versé {contract.Paid:N0} FCFA — Reste {contract.Remaining:N0} FCFA",AutoSize=true};
+        var label=WorkspaceLayout.Section($"{contract.ClientName}    ·    {contract.ShortReference}");
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true};
         var add=new Button{Text="Enregistrer un paiement",AutoSize=true};var correction=new Button{Text="Demander une correction",AutoSize=true};
         var schedule = new Button { Text="Voir les échéances",Visible=contract.FixedSchedule || contract.FirstPaymentDate is not null };
         schedule.Click += (_, _) => ContractScheduleForm.ShowFor(this,_service,_token,_contract);
-        actions.Controls.AddRange([add,correction,schedule]);top.Controls.Add(label,0,0);top.Controls.Add(actions,0,1);
+        actions.Controls.AddRange([add,schedule]);top.Controls.Add(label,0,0);top.Controls.Add(WorkspaceLayout.ContractSummary(contract),0,1);top.Controls.Add(actions,0,2);
         top.SizeChanged+=(_,_)=>label.MaximumSize=new Size(Math.Max(1,top.ClientSize.Width-top.Padding.Horizontal),0);
         correction.Click+=(_,_)=>RequestCorrection();Controls.Add(_grid);Controls.Add(top);
+        _grid.AccessibleDescription="Aucun paiement enregistré pour ce contrat.";
+        Controls.Add(WorkspaceLayout.Selection(_grid,()=>_grid.CurrentRow?.DataBoundItem is PaymentRow r ? $"{r.Date:dd/MM/yyyy}    ·    {WorkspaceLayout.Money(r.Montant)}    ·    {r.Mode}    ·    {r.Statut}" : null,correction));
         add.Click+=(_,_)=>Add();Shown+=(_,_)=>RefreshHistory();
     }
     private void RefreshHistory(){try{_grid.DataSource=_service.History(_token,_contract.Id).Select(p=>new PaymentRow(p)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les paiements.");}}
@@ -42,24 +44,27 @@ internal sealed class PaymentForm : StyledForm
     private PaymentRequest? _pendingPayment;
     private void Add()
     {
-        using var editor=new PaymentEditor(_contract);if(editor.ShowDialog(this)!=DialogResult.OK)return;
-        try
+        using var editor=new PaymentEditor(_contract);
+        while(editor.ShowDialog(this)==DialogResult.OK)
         {
-            var request = PaymentService.Validate(new(_pendingPayment?.OperationId ?? Guid.NewGuid().ToString("N"),
-                _contract.Id,editor.Amount,editor.Date,editor.Method,editor.TransactionReference,editor.Notes));
-            if (_pendingPayment is not null && request != _pendingPayment)
-                request = request with { OperationId = Guid.NewGuid().ToString("N") };
-            _pendingPayment = request;
-            var receipt = _service.Record(_token,request);
-            _pendingPayment = null;
-            MessageBox.Show($"Paiement de {receipt.Amount:N0} FCFA enregistré. Nouveau solde : {receipt.NewBalance:N0} FCFA.");
-            DialogResult=DialogResult.OK;Close();
+            try
+            {
+                var request = PaymentService.Validate(new(_pendingPayment?.OperationId ?? Guid.NewGuid().ToString("N"),
+                    _contract.Id,editor.Amount,editor.Date,editor.Method,editor.TransactionReference,editor.Notes));
+                if (_pendingPayment is not null && request != _pendingPayment)
+                    request = request with { OperationId = Guid.NewGuid().ToString("N") };
+                _pendingPayment = request;
+                var receipt = _service.Record(_token,request);
+                _pendingPayment = null;
+                MessageBox.Show($"Paiement de {receipt.Amount:N0} FCFA enregistré. Nouveau solde : {receipt.NewBalance:N0} FCFA.");
+                DialogResult=DialogResult.OK;Close();return;
+            }
+            catch(ArgumentOutOfRangeException){MessageBox.Show("Le montant doit être positif et ne peut dépasser le reste à payer.");}
+            catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();return;}
+            catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");}
+            catch(InvalidOperationException e){MessageBox.Show(e.Message);}
+            catch(Exception){MessageBox.Show("Impossible de confirmer l’enregistrement. Vérifiez l’historique avant de réessayer.");return;}
         }
-        catch(ArgumentOutOfRangeException){MessageBox.Show("Le montant doit être positif et ne peut dépasser le reste à payer.");}
-        catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}
-        catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");}
-        catch(InvalidOperationException e){MessageBox.Show(e.Message);}
-        catch(Exception){MessageBox.Show("Paiement non enregistré. Vérifiez les données et réessayez.");}
     }
 }
 internal sealed class PaymentEditor : StyledForm
@@ -69,8 +74,10 @@ internal sealed class PaymentEditor : StyledForm
     public PaymentEditor(ContractRecord contract)
     {
         Text="Enregistrer un paiement";Size=new(520,550);StartPosition=FormStartPosition.CenterParent;var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(24)};Controls.Add(panel);
-        void Field(string label,Control c){panel.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new(0,8,0,3)});panel.Controls.Add(c);}
-        panel.Controls.Add(new Label { Text=$"{contract.ClientName} — {contract.ShortReference}\nPrix : {contract.Price:N0} FCFA    Versé : {contract.Paid:N0} FCFA\nReste à payer : {contract.Remaining:N0} FCFA", AutoSize=true, ForeColor=UiTheme.Text, Margin=new Padding(0,0,0,12) });
+        void Field(string label,Control c)=>WorkspaceLayout.Field(panel,label,c);
+        panel.Controls.Add(WorkspaceLayout.Section($"{contract.ClientName}    ·    {contract.ShortReference}"));
+        panel.Controls.Add(WorkspaceLayout.ContractSummary(contract));
+        panel.Controls.Add(WorkspaceLayout.Section("Nouveau versement"));
         Field("Montant FCFA *",_amount);Field("Date *",_date);Field("Mode de paiement *",_method);Field("Référence de transaction",_reference);Field("Observation",_notes);
         var save=new Button{Text="Enregistrer le paiement",AutoSize=true,Margin=new(0,16,0,0)};save.Click+=(_,_)=>{if(!long.TryParse(_amount.Text,out var amount)||amount<=0||string.IsNullOrWhiteSpace(_method.Text)){MessageBox.Show("Saisissez un montant entier positif et le mode de paiement.");return;}try{_ = PaymentService.Validate(new("validation",contract.Id,amount,Date,_method.Text,_reference.Text,_notes.Text));}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Close();};UiTheme.AddBottomAction(this,save);
     }

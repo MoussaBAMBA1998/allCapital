@@ -25,8 +25,10 @@ internal sealed class RecoverySetupForm : StyledForm
         }
         fields.Controls.Add(new Label { Text="Choisissez une phrase difficile à deviner. Conservez-la et gardez le code dans un endroit sûr.",
             AutoSize=true,MaximumSize=new(430,0) });
+        fields.Controls.Add(WorkspaceLayout.Section("Phrase de récupération"));
         Add("Nouvelle phrase de récupération",_phrase);
         Add("Retapez la phrase",_confirmPhrase);
+        fields.Controls.Add(WorkspaceLayout.Section("Code de récupération"));
         var generate = new Button { Text="Générer le code" };
         fields.Controls.Add(generate);
         Add("Code à conserver",_code);
@@ -89,9 +91,11 @@ internal sealed class ForgottenPasswordForm : StyledForm
             fields.Controls.Add(new Label { Text=label,AutoSize=true });
             fields.Controls.Add(field);
         }
+        fields.Controls.Add(WorkspaceLayout.Section("Vérification du compte"));
         Add("Nom du compte administrateur",account);
         Add("Méthode",method);
         Add("Phrase ou code actuel",secret);
+        fields.Controls.Add(WorkspaceLayout.Section("Nouveaux accès"));
         Add("Nouveau mot de passe (12 caractères minimum)",password);
         Add("Confirmer le nouveau mot de passe",confirmation);
         var save = new Button { Text="Continuer" };

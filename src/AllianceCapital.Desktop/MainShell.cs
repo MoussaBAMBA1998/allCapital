@@ -41,11 +41,11 @@ internal sealed class MainShell : Form
         var entries=new (string title,int icon,string subtitle,Func<Form> create)[]
         {
             ("Tableau de bord",0,"Vue d’ensemble de l’activité",CreateDashboard),
-            ("Clients",1,"Clients et témoins",()=>new ClientForm(_clients,_bikes,_contracts,_payments,_approvals,_registrations,_token,true)),
-            ("Motos / Stock",2,"Consultez et gérez les motos",()=>new StockForm(_bikes,_token)),
-            ("Contrats",3,"Ventes, remises et paiements",()=>new ContractForm(_contracts,_clients,_bikes,_payments,_approvals,_registrations,_token)),
+            ("Clients",1,"Clients et témoins",()=>new ClientForm(_clients,_bikes,_contracts,_payments,_approvals,_registrations,_token,_sessions.IsAdministrator(_token),true)),
+            ("Motos / Stock",2,"Consultez et gérez les motos",()=>new StockForm(_bikes,_contracts,_token)),
+            ("Contrats",3,"Ventes, remises et paiements",()=>new ContractForm(_contracts,_clients,_bikes,_payments,_approvals,_registrations,_token,_sessions.IsAdministrator(_token))),
             ("Rappels",6,"Échéances et historique",()=>new ReminderForm(_reminders,_token)),
-            ("Demandes",4,"Corrections et décisions",()=>new ApprovalForm(_approvals,_token)),
+            ("Demandes",4,"Corrections et décisions",()=>new ApprovalForm(_approvals,_token,canDecide:_sessions.IsAdministrator(_token))),
         };
         foreach(var entry in entries.Reverse())
         {
@@ -80,8 +80,8 @@ internal sealed class MainShell : Form
         Shown+=(_,_)=>{var first=_nav.Single(b=>b.Text=="Tableau de bord");Navigate(first,"Tableau de bord","Vue d’ensemble de l’activité",CreateDashboard);};
     }
     private DashboardView CreateDashboard() => new(_dashboard,_reminders,_token,OpenReminders,
-        (ids,registration)=>OpenDialog(new ContractForm(_contracts,_clients,_bikes,_payments,_approvals,_registrations,_token,ids,registration)),
-        ids=>OpenDialog(new StockForm(_bikes,_token,ids)),
+        (ids,registration)=>OpenDialog(new ContractForm(_contracts,_clients,_bikes,_payments,_approvals,_registrations,_token,_sessions.IsAdministrator(_token),ids,registration)),
+        ids=>OpenDialog(new StockForm(_bikes,_contracts,_token,ids)),
         ()=>OpenDialog(new ApprovalForm(_approvals,_token,true,_sessions.IsAdministrator(_token))),
         sale=>ContractScheduleForm.ShowFor(this,_payments,_token,sale),
         ()=>_nav.Single(b=>b.Text=="Clients").PerformClick());

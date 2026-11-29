@@ -18,7 +18,7 @@ using Microsoft.Data.Sqlite;
 
 namespace AllianceCapital.Infrastructure.Tests;
 
-public sealed class ContractTests : IDisposable
+public sealed partial class ContractTests : IDisposable
 {
     private readonly string _dir=Path.Combine(Path.GetTempPath(),"ac-contract-"+Guid.NewGuid());
     private readonly Database _db; private readonly ClientService _clients; private readonly ContractService _contracts; private readonly MotorcycleService _motorcycles; private readonly PaymentService _payments;

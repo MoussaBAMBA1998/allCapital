@@ -45,15 +45,25 @@ internal sealed class LoginForm : StyledForm
         using (var image = Image.FromStream(stream)) _logo = new Bitmap(image);
         Disposed += (_, _) => _logo.Dispose();
         _panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true, Padding = new Padding(32) };
-        Controls.Add(_panel); ShowStep();
+        var center = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,BackColor=UiTheme.Page };
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,480));
+        center.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+        center.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        center.Controls.Add(_panel,1,0); Controls.Add(center);
+        center.ClientSizeChanged+=(_,_)=>center.ColumnStyles[1].Width=Math.Min(center.ClientSize.Width,LogicalToDeviceUnits(500));
+        _panel.BackColor=UiTheme.Card;
+        ShowStep();
     }
     private void AddLabel(string text) => _panel.Controls.Add(new Label { Text = text, AutoSize = true, Margin = new Padding(0, 14, 0, 4) });
     private void AddField(string label, TextBox field) { AddLabel(label); field.Width = 360; field.Anchor = AnchorStyles.Left | AnchorStyles.Right; _panel.Controls.Add(field); }
     private void ShowStep()
     {
         _panel.Controls.Clear();
-        _panel.Controls.Add(new PictureBox { Image = _logo, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), AccessibleName = "Logo Alliance Capital" });
-        _panel.Controls.Add(new Label { Text = "Alliance Capital", AutoSize = true, Font = new Font("Segoe UI", 20, FontStyle.Bold), ForeColor = Color.FromArgb(24, 57, 98) });
+        var brand=new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=true,Padding=new(8),BackColor=UiTheme.Navy };
+        brand.Controls.Add(new PictureBox { Image=_logo,SizeMode=PictureBoxSizeMode.Zoom,Size=new(56,56),AccessibleName="Logo Alliance Capital" });
+        brand.Controls.Add(new Label { Text="Alliance Capital",AutoSize=true,Font=UiTheme.Heading,ForeColor=Color.White,Margin=new(10,12,0,0) });
+        _panel.Controls.Add(brand);
 #if ALLIANCE_DEMO
         AddLabel("Mode TEST — données fictives uniquement");
 #else
@@ -61,6 +71,7 @@ internal sealed class LoginForm : StyledForm
 #endif
         if (!_accounts.IsInitialized())
         {
+            _panel.Controls.Add(WorkspaceLayout.Section("Création des comptes"));
             AddLabel("Initialisation : choisissez deux mots de passe différents, de 12 caractères minimum.");
             AddField("Nom du compte administrateur",_adminName);
             AddField("Mot de passe administrateur", _adminPassword); AddField("Confirmer le mot de passe administrateur", _adminConfirm);
@@ -69,7 +80,7 @@ internal sealed class LoginForm : StyledForm
         }
         else
         {
-            AddLabel("Saisissez le nom de votre compte."); AddField("Compte", _username); AddField("Mot de passe", _password);
+            _panel.Controls.Add(WorkspaceLayout.Section("Connexion")); AddField("Compte", _username); AddField("Mot de passe", _password);
             var button = Button("Se connecter"); button.Click += (_, _) => Login(); _panel.Controls.Add(button); AcceptButton = button;
             var forgot = Button("Mot de passe oublié ?");
             forgot.Click += (_, _) =>
@@ -80,7 +91,7 @@ internal sealed class LoginForm : StyledForm
             _panel.Controls.Add(forgot);
         }
     }
-    private static Button Button(string label) => new() { Text = label, AutoSize = true, BackColor = Color.FromArgb(24, 57, 98), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 18, 0, 0), Padding = new Padding(12, 6, 12, 6) };
+    private static Button Button(string label) { var button=new Button{Text=label}; UiTheme.StyleButton(button); return button; }
     private void InitializeAccounts()
     {
         try

@@ -11,11 +11,16 @@ internal sealed class ApprovalForm : StyledForm
     private readonly ApprovalService _service;private readonly string _token;
     private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,AllowUserToAddRows=false,BackgroundColor=Color.White,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.DisplayedCells};
     private readonly bool _pendingCorrections;
-    public ApprovalForm(ApprovalService service,string token,bool pendingCorrections=false,bool canDecide=true)
+    public ApprovalForm(ApprovalService service,string token,bool pendingCorrections=false,bool canDecide=false)
     {
         _pendingCorrections=pendingCorrections;_service=service;_token=token;Text="Demandes et décisions";Size=new(1100,650);StartPosition=FormStartPosition.CenterParent;
         var top=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,WrapContents=true,Padding=new(5)};var details=new Button{Text="Détails",AutoSize=true};var approve=new Button{Text="Approuver",AutoSize=true};var reject=new Button{Text="Rejeter",AutoSize=true};
-        top.Controls.AddRange([details,approve,reject]);approve.Visible=reject.Visible=canDecide;Controls.Add(_grid);Controls.Add(top);details.Click+=(_,_)=>Details();approve.Click+=(_,_)=>Decide(true);reject.Click+=(_,_)=>Decide(false);Shown+=(_,_)=>RefreshList();
+        top.Controls.Add(WorkspaceLayout.Section(_pendingCorrections?"Corrections en attente":"Historique des demandes"));approve.Visible=reject.Visible=canDecide;Controls.Add(_grid);Controls.Add(top);details.Click+=(_,_)=>Details();approve.Click+=(_,_)=>Decide(true);reject.Click+=(_,_)=>Decide(false);Shown+=(_,_)=>RefreshList();
+        _grid.AccessibleDescription="Aucune demande dans cette vue.";
+        Controls.Add(WorkspaceLayout.Selection(_grid,()=>_grid.CurrentRow?.DataBoundItem is Row row
+            ? $"Demande {row.Numéro}    ·    {row.Contrat}    ·    {row.Type}    ·    {row.Statut}" : null,details,approve,reject));
+        approve.Enabled=reject.Enabled=false;
+        _grid.SelectionChanged+=(_,_)=>approve.Enabled=reject.Enabled=canDecide && Selected()?.Status=="Pending";
     }
     private void RefreshList(){try{_grid.DataSource=_service.List(_token).Where(r=>r.Kind!="ExpenseCorrection" && (!_pendingCorrections || (r.Status=="Pending" && r.Kind is "PaymentCorrection" or "DeliveryCorrection"))).Select(r=>new Row(r)).ToList();}catch(UnauthorizedAccessException){MessageBox.Show("Session expirée.");Close();}catch(Exception){MessageBox.Show("Impossible de charger les demandes.");}}
     private ApprovalRecord? Selected()=> (_grid.CurrentRow?.DataBoundItem as Row)?.Record;
@@ -35,7 +40,7 @@ internal sealed class ApprovalForm : StyledForm
         [System.ComponentModel.Browsable(false)]public ApprovalRecord Record{get;}=r;
         public long Numéro=>Record.Id;public string Type=>Record.Kind switch {"PaymentCorrection"=>"Paiement","ExpenseCorrection"=>"Dépense",_=>"Remise"};public string Contrat=>Record.ContractId is { } id ? ContractRules.ShortReference(id) : "—";
         public long? Paiement=>Record.Kind=="PaymentCorrection" ? Record.TargetId : null;
-        public string DemandéPar=>Record.RequestedBy;public string DemandéLe=>Record.RequestedAt;public string Statut=>Record.Status switch {"Pending"=>"En attente","Approved"=>"Approuvée","Rejected"=>"Rejetée",_=>Record.Status};public string DécidéPar=>Record.DecidedBy??"";public string MotifDécision=>Record.DecisionReason??"";
+        public string DemandéPar=>Record.RequestedBy;public string DemandéLe=>WorkspaceLayout.LocalDateTime(Record.RequestedAt);public string Statut=>Record.Status switch {"Pending"=>"En attente","Approved"=>"Approuvée","Rejected"=>"Rejetée",_=>Record.Status};public string DécidéPar=>Record.DecidedBy??"";public string MotifDécision=>Record.DecisionReason??"";
     }
 }
 internal sealed class RequestDetails : StyledForm
@@ -43,18 +48,36 @@ internal sealed class RequestDetails : StyledForm
     public RequestDetails(ApprovalRecord r)
     {
         Text=$"Demande n° {r.Id}";Size=new(650,650);StartPosition=FormStartPosition.CenterParent;
-        var text=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Font=new("Segoe UI",10)};Controls.Add(text);
+        var sheet=new DetailSheet();
+        Controls.Add(sheet);
         var fields=new Dictionary<string,string>{{"ContractId","Contrat"},{"OldAmount","Ancien montant FCFA"},{"OldDate","Ancienne date"},{"OldMethod","Ancien mode"},{"OldReference","Ancienne référence"},{"OldNotes","Ancienne observation"},{"Amount","Nouveau montant FCFA"},{"Date","Nouvelle date"},{"Method","Nouveau mode"},{"Reference","Nouvelle référence"},{"Notes","Nouvelle observation"}};
         using var doc=JsonDocument.Parse(r.ProposedData);
-        var lines=new List<string>{$"Type : {(r.Kind switch {"PaymentCorrection"=>"Correction de paiement","ExpenseCorrection"=>"Correction de dépense",_=>"Correction de remise"})}",$"Contrat : {(r.ContractId is { } id ? ContractRules.ShortReference(id) : "—")}",$"Demandé par : {r.RequestedBy} le {r.RequestedAt}",$"Motif de la demande : {r.Reason}",""};
-        if (r.Kind == "PaymentCorrection") lines.Add($"Paiement n° {r.TargetId}");
+        sheet.AddSection("Demande",("Type",r.Kind switch {"PaymentCorrection"=>"Correction de paiement","ExpenseCorrection"=>"Correction de dépense",_=>"Correction de remise"}),
+            ("Contrat",r.ContractId is {} id ? ContractRules.ShortReference(id) : null),("Demandé par",r.RequestedBy),
+            ("Date",WorkspaceLayout.LocalDateTime(r.RequestedAt)),("Motif",r.Reason));
+        var previous=new List<(string,string?)>();
+        var proposed=new List<(string,string?)>();
+        if(r.Kind=="PaymentCorrection") previous.Add(("Paiement",$"N° {r.TargetId}"));
         foreach(var prop in doc.RootElement.EnumerateObject())
         {
-            if (prop.Name == "ContractId") continue;
-            if(prop.Value.ValueKind==JsonValueKind.Object){lines.Add(prop.Name=="Original"?"DÉPENSE ORIGINALE":"PROPOSITION DE CORRECTION");foreach(var item in prop.Value.EnumerateObject())lines.Add($"  {item.Name} : {(item.Value.ValueKind==JsonValueKind.Null?"—":item.Value.ToString())}");lines.Add("");}
-            else lines.Add($"{(fields.TryGetValue(prop.Name,out var label)?label:prop.Name)} : {(prop.Value.ValueKind==JsonValueKind.Null?"—":prop.Value.ToString())}");
+            if(prop.Name=="ContractId") continue;
+            var target=prop.Name.StartsWith("Old",StringComparison.Ordinal) || prop.Name=="Original" ? previous : proposed;
+            if(prop.Value.ValueKind==JsonValueKind.Object)
+            {
+                foreach(var item in prop.Value.EnumerateObject())
+                    target.Add((fields.GetValueOrDefault(item.Name,item.Name),item.Value.ToString()));
+            }
+            else
+            {
+                string value=prop.Name is "Amount" or "OldAmount" && prop.Value.TryGetInt64(out var amount)
+                    ? WorkspaceLayout.Money(amount) : prop.Value.ToString();
+                target.Add((fields.GetValueOrDefault(prop.Name,prop.Name),value));
+            }
         }
-        lines.Add("");lines.Add($"Statut : {r.Status}");lines.Add($"Décision : {r.DecidedBy??"—"} le {r.DecidedAt??"—"}");lines.Add($"Motif de décision : {r.DecisionReason??"—"}");text.Text=string.Join(Environment.NewLine,lines);
+        if(previous.Count>0)sheet.AddSection("Valeurs enregistrées",previous.ToArray());
+        if(proposed.Count>0)sheet.AddSection("Modification demandée",proposed.ToArray());
+        sheet.AddSection("Décision",("Statut",r.Status switch {"Pending"=>"En attente","Approved"=>"Approuvée","Rejected"=>"Rejetée",_=>r.Status}),
+            ("Décidé par",r.DecidedBy),("Date",WorkspaceLayout.LocalDateTime(r.DecidedAt)),("Motif",r.DecisionReason));
     }
 }
 internal sealed class DecisionEditor : StyledForm
@@ -78,9 +101,10 @@ internal sealed class PaymentCorrectionEditor : StyledForm
     {
         Text="Demander une correction de paiement";Size=new(480,570);StartPosition=FormStartPosition.CenterParent;
         var p=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(24)};Controls.Add(p);
-        void Field(string label,Control c){p.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new(0,7,0,3)});p.Controls.Add(c);}
+        void Field(string label,Control c)=>WorkspaceLayout.Field(p,label,c);
+        p.Controls.Add(WorkspaceLayout.Section($"Paiement enregistré · {WorkspaceLayout.Money(payment.Amount)} · {payment.Date:dd/MM/yyyy}"));
         _amount.Text=payment.Amount.ToString();_date.Value=payment.Date.ToDateTime(TimeOnly.MinValue);_method.Text=payment.Method;_reference.Text=payment.TransactionReference;_notes.Text=payment.Notes;
-        Field("Montant corrigé FCFA *",_amount);Field("Date corrigée *",_date);Field("Mode *",_method);Field("Référence",_reference);Field("Observation",_notes);Field("Motif de la demande *",_reason);
+        Field("Montant corrigé FCFA *",_amount);Field("Date corrigée *",_date);Field("Mode *",_method);Field("Référence",_reference);Field("Observation",_notes);p.Controls.Add(WorkspaceLayout.Section("Justification"));Field("Motif de la demande *",_reason);
         var send=new Button{Text="Envoyer la demande",AutoSize=true};send.Click+=(_,_)=>{if(!long.TryParse(_amount.Text,out var n)||n<=0||string.IsNullOrWhiteSpace(_method.Text)||string.IsNullOrWhiteSpace(_reason.Text)){MessageBox.Show("Renseignez un montant positif, le mode et le motif.");return;}if(_method.Text.Trim().Length>200||_reference.Text.Length>200||_notes.Text.Length>2000||_reason.Text.Trim().Length>2000){MessageBox.Show("Mode et référence : 200 caractères maximum ; observation et motif : 2000 maximum.");return;}DialogResult=DialogResult.OK;Close();};UiTheme.AddBottomAction(this,send);
     }
 }
@@ -92,6 +116,7 @@ internal sealed class DeliveryCorrectionEditor : StyledForm
     {
         Text="Demander une correction de remise";Size=new(470,350);StartPosition=FormStartPosition.CenterParent;_date.Value=oldDate.ToDateTime(TimeOnly.MinValue);_notes.Text=oldNotes;
         var p=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,AutoScroll=true,WrapContents=false,Padding=new(20)};Controls.Add(p);
+        p.Controls.Add(WorkspaceLayout.Section($"Remise enregistrée le {oldDate:dd/MM/yyyy}"));
         p.Controls.Add(new Label{Text="Nouvelle date de remise",AutoSize=true});p.Controls.Add(_date);p.Controls.Add(new Label{Text="Nouvelle observation",AutoSize=true});p.Controls.Add(_notes);p.Controls.Add(new Label{Text="Motif de la demande *",AutoSize=true});p.Controls.Add(_reason);
         var send=new Button{Text="Envoyer la demande",AutoSize=true};send.Click+=(_,_)=>{if(string.IsNullOrWhiteSpace(_reason.Text)||_reason.Text.Trim().Length>2000||_notes.Text.Length>4000){MessageBox.Show("Motif obligatoire (2000 caractères maximum) ; observation : 4000 caractères maximum.");return;}try{AllianceCapital.Application.Contracts.ContractService.ValidateDeliveryDate(Date,contractDate,months);}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Close();};UiTheme.AddBottomAction(this,send);
     }

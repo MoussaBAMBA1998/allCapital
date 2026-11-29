@@ -13,19 +13,23 @@ internal sealed class ClientForm : StyledForm
     private readonly ClientService _clients; private readonly string _token;
     private readonly TextBox _search = new() { Width = 260 };
     private readonly DataGridView _grid = new() { Dock = DockStyle.Fill, ReadOnly = true, AutoGenerateColumns = true, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, AllowUserToAddRows = false, BackgroundColor = Color.White };
-    public ClientForm(ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, RegistrationService registrations, string token, bool embedded = false)
+    public ClientForm(ClientService clients, MotorcycleService motorcycles, ContractService contracts, PaymentService payments, ApprovalService approvals, RegistrationService registrations, string token, bool administrator, bool embedded = false)
     {
-        _clients = clients; _token = token; Text = "Alliance Capital — Clients (version en développement)";
+        _clients = clients; _token = token; Text = "Alliance Capital — Clients";
         StartPosition = FormStartPosition.CenterParent; Size = new Size(1050, 700); MinimumSize = new Size(700, 500); Font = new Font("Segoe UI", 10);
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12), WrapContents = true };
         var find = new Button { Text = "Rechercher", AutoSize = true }; var add = new Button { Text = "Nouveau client", AutoSize = true }; var edit = new Button { Text = "Ouvrir le dossier", AutoSize = true };
         var stock = new Button { Text = "Motos", AutoSize = true }; var sales = new Button { Text = "Contrats", AutoSize = true };
-        stock.Click += (_, _) => { using var window = new StockForm(motorcycles, token); window.ShowDialog(this); };
-        sales.Click += (_, _) => { using var window = new ContractForm(contracts, clients, motorcycles, payments, approvals, registrations, token); window.ShowDialog(this); };
+        stock.Click += (_, _) => { using var window = new StockForm(motorcycles, contracts, token); window.ShowDialog(this); };
+        sales.Click += (_, _) => { using var window = new ContractForm(contracts, clients, motorcycles, payments, approvals, registrations, token, administrator); window.ShowDialog(this); };
         var review = new Button { Text = "Demandes", AutoSize = true };
-        review.Click += (_, _) => { using var window = new ApprovalForm(approvals, token); window.ShowDialog(this); };
-        if(embedded) top.Controls.AddRange([_search, find, add, edit]);
-        else top.Controls.AddRange([_search, find, add, edit, stock, sales, review]); Controls.Add(_grid); Controls.Add(top);
+        review.Click += (_, _) => { using var window = new ApprovalForm(approvals, token,canDecide:administrator); window.ShowDialog(this); };
+        if(embedded) top.Controls.AddRange([_search, find, add]);
+        else top.Controls.AddRange([_search, find, add, stock, sales, review]); Controls.Add(_grid); Controls.Add(top);
+        _grid.AccessibleDescription="Aucun client pour cette recherche.";
+        WorkspaceLayout.Search(_search,find,"Nom, téléphone ou référence");
+        Controls.Add(WorkspaceLayout.Selection(_grid,()=>_grid.CurrentRow?.DataBoundItem is ClientRow row
+            ? $"{row.Record.DisplayName}    ·    {row.Téléphone}" : null,edit));
         find.Click += (_, _) => RefreshList(); add.Click += (_, _) => Create(); edit.Click += (_, _) => OpenDossier();
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) OpenDossier(); };
         _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
@@ -97,12 +101,18 @@ internal sealed class ClientEditor : StyledForm
         Controls.Add(panel); Controls.Add(actions);
         string[] labels = ["Prénom client", "Nom client", "Téléphone 1", "Téléphone 2", "Adresse ou localité", "Prénom témoin", "Nom témoin", "Téléphone témoin 1", "Téléphone témoin 2"];
         if (input is not null) { string[] values = [input.FirstName,input.LastName,input.Phone1,input.Phone2,input.Address,input.WitnessFirstName,input.WitnessLastName,input.WitnessPhone1,input.WitnessPhone2]; for (int i = 0; i < values.Length; i++) _fields[i].Text = values[i]; }
-        panel.RowCount = labels.Length * 2;
-        for (int i = 0; i < panel.RowCount; i++) panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         for (int i = 0; i < labels.Length; i++)
         {
+            if(i==0) panel.Controls.Add(WorkspaceLayout.Section("Identité et coordonnées du client"));
+            if(i==5)
+            {
+                ExtraField("CNIB du client *",_cnib,input?.Cnib);
+                ExtraField("Localisation du client *",_location,input?.Location);
+                panel.Controls.Add(WorkspaceLayout.Section("Identité et coordonnées du témoin"));
+            }
             var field = _fields[i];
-            panel.Controls.Add(new Label { Text = labels[i] + " *", AutoSize = true, Margin = new Padding(0, 8, 0, 3) }, 0, i * 2);
+            field.AccessibleName=labels[i];
+            panel.Controls.Add(new Label { Text = labels[i] + " *", AutoSize = true, Margin = new Padding(0, 8, 0, 3) });
             if (i is 2 or 3 or 7 or 8)
             {
                 var country = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DropDownWidth = 360, AccessibleName = $"Pays — {labels[i]}" };
@@ -113,9 +123,9 @@ internal sealed class ClientEditor : StyledForm
                 _countries.Add(i,country);
                 var telephone = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1 };
                 telephone.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55)); telephone.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-                telephone.Controls.Add(country, 0, 0); telephone.Controls.Add(field, 1, 0); panel.Controls.Add(telephone, 0, i * 2 + 1);
+                telephone.Controls.Add(country, 0, 0); telephone.Controls.Add(field, 1, 0); panel.Controls.Add(telephone);
             }
-            else panel.Controls.Add(field, 0, i * 2 + 1);
+            else panel.Controls.Add(field);
             field.Enter += (_, _) => panel.ScrollControlIntoView(field);
         }
         void ExtraField(string label, TextBox field, string? initial)
@@ -124,10 +134,11 @@ internal sealed class ClientEditor : StyledForm
             panel.Controls.Add(new Label { Text=label,AutoSize=true });
             panel.Controls.Add(field);
         }
-        ExtraField("CNIB du client",_cnib,input?.Cnib);
-        ExtraField("Localisation du client (lien ou coordonnées)",_location,input?.Location);
+
+
         ExtraField("CNIB du témoin (facultative)",_witnessCnib,input?.WitnessCnib);
         ExtraField("Localisation du témoin (facultative)",_witnessLocation,input?.WitnessLocation);
+        panel.Controls.Add(WorkspaceLayout.Section("Photo du domicile"));
         var photo = new Button { Text="Choisir la photo du domicile",AutoSize=true };
         var photoStatus = new Label { Text=input is null ? "Photo obligatoire" : "La photo existante est conservée",AutoSize=true };
         panel.Controls.Add(photo); panel.Controls.Add(photoStatus);

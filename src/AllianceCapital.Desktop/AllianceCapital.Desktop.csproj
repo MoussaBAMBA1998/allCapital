@@ -6,6 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AllianceCapital.Infrastructure.Tests" />
     <EmbeddedResource Include="Assets/AllianceCapital-original.jpg" LogicalName="AllianceCapital.OfficialLogo" />
   </ItemGroup>
 

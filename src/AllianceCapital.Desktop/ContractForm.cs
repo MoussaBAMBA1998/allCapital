@@ -16,9 +16,9 @@ internal sealed class ContractForm : StyledForm
     private readonly TextBox _search=new(){Width=200};
     private readonly DataGridView _grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AutoGenerateColumns=true,SelectionMode=DataGridViewSelectionMode.FullRowSelect,MultiSelect=false,AllowUserToAddRows=false,BackgroundColor=Color.White,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.DisplayedCells};
     private readonly IReadOnlySet<long>? _ids;
-    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,RegistrationService registrations,string token,IReadOnlySet<long>? ids=null,bool showRegistration=false)
+    public ContractForm(ContractService service,ClientService clients,MotorcycleService bikes,PaymentService payments,ApprovalService approvals,RegistrationService registrations,string token,bool administrator,IReadOnlySet<long>? ids=null,bool showRegistration=false)
     {
-        _ids=ids;_service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats — développement";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
+        _ids=ids;_service=service;_clients=clients;_bikes=bikes;_payments=payments;_approvals=approvals;_token=token;Text="Contrats";Size=new(1200,680);StartPosition=FormStartPosition.CenterParent;Font=new("Segoe UI",10);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new(8),WrapContents=true};
         var find=new Button{Text="Rechercher",AutoSize=true};var create=new Button{Text="Nouveau contrat",AutoSize=true};var delivery=new Button{Text="Remise moto",AutoSize=true};var cancel=new Button{Text="Annuler le contrat",AutoSize=true};var payment=new Button{Text="Paiements",AutoSize=true};
         var openRegistration = new Button { Text="Plaque et récépissé",AutoSize=true };
@@ -33,11 +33,16 @@ internal sealed class ContractForm : StyledForm
             e.SuppressKeyPress = true;
             ContractScheduleForm.ShowFor(this,_payments,_token,contract);
         };
-        bar.Controls.AddRange([openRegistration,_search,find,create,delivery,cancel,payment]);
-        var tabs = new TabControl { Dock=DockStyle.Fill,Multiline=true };
+        _grid.AccessibleDescription="Aucun contrat pour cette sélection.";
+        cancel.Visible=administrator;
+        WorkspaceLayout.Search(_search,find,"Client, châssis ou référence");
+        bar.Controls.AddRange([_search,find,create]);
+        var tabs = WorkspaceLayout.Tabs();
         var contracts = new TabPage("Contrats");
         contracts.Controls.Add(_grid);
         contracts.Controls.Add(bar);
+        contracts.Controls.Add(WorkspaceLayout.Selection(_grid,()=> Selected() is {} c
+            ? $"{c.ShortReference}    ·    {c.ClientName}    ·    Reste à payer {WorkspaceLayout.Money(c.Remaining)}" : null,payment,delivery,openRegistration,cancel));
         var registration = new TabPage("Plaque et récépissé");
         var registrationPanel = new RegistrationPanel(registrations,service,token,ids) { Dock=DockStyle.Fill };
         registration.Controls.Add(registrationPanel);
@@ -109,7 +114,7 @@ internal sealed class ContractForm : StyledForm
     {
         var c=Selected();if(c is null){MessageBox.Show("Sélectionnez un contrat.");return;}
         using var editor=new CancellationEditor(c.DeliveryDate is not null);if(editor.ShowDialog(this)!=DialogResult.OK)return;
-        if(MessageBox.Show($"Annuler le contrat {c.ShortReference} ? Cette action sera conservée dans l'historique.","Confirmer",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+        if(!WorkspaceLayout.Confirm(this,"Annulation du contrat",$"{c.ShortReference} · {c.ClientName}\nL’annulation sera conservée dans l’historique.","Annuler le contrat"))return;
         try{_service.Cancel(_token,c.Id,editor.ReturnVerified,editor.Reason);RefreshList();}
         catch(UnauthorizedAccessException){MessageBox.Show("Seul l'administrateur peut annuler un contrat.");}
         catch(ArgumentException e){MessageBox.Show(e.Message);}catch(InvalidOperationException e){MessageBox.Show(e.Message);}catch(Exception){MessageBox.Show("Annulation impossible.");}
@@ -143,7 +148,7 @@ internal sealed class ContractEditor : StyledForm
     {
         Text="Nouveau contrat";Size=new(520,570);StartPosition=FormStartPosition.CenterParent;
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(24)};Controls.Add(panel);
-        void Field(string label,Control control){panel.Controls.Add(new Label{Text=label,AutoSize=true,Margin=new(0,8,0,3)});panel.Controls.Add(control);}
+        void Field(string label,Control control)=>WorkspaceLayout.Field(panel,label,control);
         _client.Dock=DockStyle.Top;
         var customerSearch=new TextBox{PlaceholderText="Nom ou référence client"};
         void FilterCustomers()
@@ -172,8 +177,10 @@ internal sealed class ContractEditor : StyledForm
             _price.Text = _bike.SelectedItem is BikeOption bike
                 ? bike.Record.Details.ReferencePrice.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
         };
+        panel.Controls.Add(WorkspaceLayout.Section("Client et moto"));
         Field("Rechercher un client",customerSearch);Field("Client *",_client);Field("Moto disponible *",_bike);Field("Prix de la moto (FCFA) *",_price);Field("Date du contrat *",_date);_kind.Items.AddRange(["Crédit","Tempérament"]);_kind.SelectedIndex=0;
         _installmentMonths.Items.AddRange([6,12]);_installmentMonths.SelectedIndex=0;
+        panel.Controls.Add(WorkspaceLayout.Section("Modalités de paiement"));
         Field("Type de contrat *",_kind);
         var duration=new FlowLayoutPanel{AutoSize=true};
         duration.Controls.AddRange([_months,_installmentMonths]);
@@ -228,6 +235,7 @@ internal sealed class DeliveryEditor : StyledForm
         var fields=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new(20)};
         var actions=new FlowLayoutPanel{Dock=DockStyle.Bottom,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new(0,64),Padding=new(20,8,20,8)};
         Controls.Add(fields);Controls.Add(actions);
+        fields.Controls.Add(WorkspaceLayout.Section("Remise physique de la moto"));
         fields.Controls.Add(new Label{Text="Date effective de remise",AutoSize=true});fields.Controls.Add(_date);
         fields.Controls.Add(new Label{Text="Observation",AutoSize=true});fields.Controls.Add(_notes);
         var save=new Button{Text="Enregistrer la remise",AutoSize=true};save.Click+=(_,_)=>{try{ContractService.ValidateDeliveryDate(Date,contractDate,months);if(_notes.Text.Length>4000)throw new ArgumentException("Observation : 4000 caractères maximum.");}catch(ArgumentException e){MessageBox.Show(e.Message,"Vérification");return;}DialogResult=DialogResult.OK;Close();};actions.Controls.Add(save);AcceptButton=save;

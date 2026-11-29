@@ -14,7 +14,9 @@ internal sealed class PasswordChangeForm : StyledForm
         var fields=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new Padding(24)};Controls.Add(fields);
         void Field(string title,TextBox field){fields.Controls.Add(new Label{Text=title,AutoSize=true});fields.Controls.Add(field);}
         fields.Controls.Add(new Label{Text="Après modification, reconnectez-vous avec le nouveau mot de passe.",AutoSize=true,MaximumSize=new Size(400,0)});
-        Field("Mot de passe actuel",_current);Field("Nouveau mot de passe (12 caractères minimum)",_newPassword);Field("Confirmer le nouveau mot de passe",_confirmation);
+        fields.Controls.Add(WorkspaceLayout.Section("Vérification du compte"));
+        Field("Mot de passe actuel",_current);
+        fields.Controls.Add(WorkspaceLayout.Section("Nouveau mot de passe"));Field("Nouveau mot de passe (12 caractères minimum)",_newPassword);Field("Confirmer le nouveau mot de passe",_confirmation);
         var save=new Button{Text="Enregistrer le mot de passe",AutoSize=true};UiTheme.AddBottomAction(this,save);
         save.Click+=(_,_)=>
         {

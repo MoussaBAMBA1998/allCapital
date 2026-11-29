@@ -29,8 +29,23 @@ internal sealed class ContractScheduleForm : StyledForm
         header.Controls.Add(totals);
         header.Controls.Add(reload);
         header.SizeChanged += (_, _) => totals.MaximumSize = new Size(Math.Max(1,header.ClientSize.Width-header.Padding.Horizontal),0);
-        Controls.Add(grid);
-        Controls.Add(header);
+        var tabs=WorkspaceLayout.Tabs();
+        var installments=new TabPage("Échéancier");
+        installments.Controls.Add(grid); installments.Controls.Add(header);
+        var information=new TabPage("Détails du contrat");
+        var sheet=new DetailSheet();
+        sheet.AddSection("Contrat",("Référence",contract.ShortReference),("Client",contract.ClientName),
+            ("Moto",contract.MotorcycleName),("Type",WorkspaceLayout.ContractType(contract)),("Durée",$"{contract.Months} mois"),
+            ("Statut financier",contract.Status),("Conditions",contract.Terms));
+        sheet.AddSection("Dates contractuelles",("Date du contrat",contract.ContractDate.ToString("dd/MM/yyyy")),
+            ("Premier paiement",contract.FirstPaymentDate?.ToString("dd/MM/yyyy")),("Échéance finale",contract.DueDate?.ToString("dd/MM/yyyy")));
+        sheet.AddSection("Remise physique",("État",contract.DeliveryDate is null ? "Non remise" : "Remise"),
+            ("Date de remise",contract.DeliveryDate?.ToString("dd/MM/yyyy")),("Observation",contract.DeliveryNotes));
+        information.Controls.Add(sheet);
+        tabs.TabPages.AddRange([installments,information]);
+        Controls.Add(tabs);
+        Controls.Add(WorkspaceLayout.ContractSummary(contract));
+        Controls.Add(WorkspaceLayout.Section($"{contract.ShortReference}   ·   {contract.ClientName}   ·   {contract.MotorcycleName}"));
 
         void RefreshSchedule()
         {

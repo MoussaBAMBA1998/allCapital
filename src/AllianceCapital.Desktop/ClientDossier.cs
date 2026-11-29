@@ -11,9 +11,10 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
     ApprovalService approvals, RegistrationService registrations, string token, ClientRecord initial) : StyledForm
 {
     private ClientRecord _client = initial;
-    private readonly TextBox _details = new() { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
-    private readonly Label _totals = new() { AutoSize=true,Dock=DockStyle.Top };
-    private readonly TextBox _registrationStatus = new() { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
+    private readonly DetailSheet _details = new();
+    private readonly Label _name = new() { Dock=DockStyle.Top,AutoSize=true,Font=UiTheme.Heading,Padding=new(12,8,12,4),UseMnemonic=false };
+    private readonly Label _totals = WorkspaceLayout.Section("");
+    private readonly DetailSheet _registrationStatus = new();
     private readonly DataGridView _contracts = new()
     {
         Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,MultiSelect=false,
@@ -26,7 +27,7 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         StartPosition = FormStartPosition.CenterParent;
         var area = Screen.FromControl(Owner ?? this).WorkingArea;
         Size = new(Math.Min(980,area.Width),Math.Min(650,area.Height));
-        var tabs = new TabControl { Dock=DockStyle.Fill };
+        var tabs = WorkspaceLayout.Tabs();
         var identity = new TabPage("Client et témoin");
         var portfolio = new TabPage("Contrats et paiements");
         var actions = new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=true };
@@ -34,8 +35,9 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         var photo = new Button { Text="Voir la photo du domicile" };
         actions.Controls.AddRange([edit,photo]);
         identity.Controls.Add(_details);
-        identity.Controls.Add(actions);
+
         var ledger = new Button { Text="Ouvrir les paiements du contrat",AutoSize=true,Dock=DockStyle.Bottom };
+        _contracts.AccessibleDescription="Aucun contrat associé à ce client.";
         _contracts.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         portfolio.Controls.Add(_contracts);
         portfolio.Controls.Add(ledger);
@@ -43,7 +45,8 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         var paperwork = new TabPage("Plaque et récépissé");
         paperwork.Controls.Add(_registrationStatus);
         tabs.TabPages.AddRange([identity,portfolio,paperwork]);
-        Controls.Add(tabs);
+        Controls.Add(tabs); Controls.Add(actions); Controls.Add(_name);
+        SizeChanged+=(_,_)=>_name.MaximumSize=new(Math.Max(1,ClientSize.Width),0);
         edit.Click += (_, _) => Edit();
         photo.Click += (_, _) => ShowPhoto();
         ledger.Click += (_, _) =>
@@ -62,29 +65,29 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         _client = clients.Search(token,_client.Reference).Single(c=>c.Id==_client.Id);
         Text = _client.DisplayName;
         var c = _client.Details;
-        _details.Lines =
-        [
-            _client.DisplayName,$"Téléphones : {c.Phone1} / {c.Phone2}",$"Adresse : {c.Address}",
-            $"CNIB : {c.Cnib ?? "—"}",$"Localisation : {c.Location ?? "—"}","",
-            $"Témoin : {c.WitnessFirstName} {c.WitnessLastName}",$"Téléphones : {c.WitnessPhone1} / {c.WitnessPhone2}",
-            $"CNIB : {c.WitnessCnib ?? "—"}",$"Localisation : {c.WitnessLocation ?? "—"}"
-        ];
+        _name.Text = _client.DisplayName;
+        _details.ClearSections();
+        _details.AddSection("Identité du client", ("Prénom",c.FirstName),("Nom",c.LastName),
+            ("Référence",_client.ShortReference),("CNIB",c.Cnib));
+        _details.AddSection("Coordonnées et domicile",("Téléphone principal",c.Phone1),("Téléphone secondaire",c.Phone2),
+            ("Adresse ou localité",c.Address),("Localisation",c.Location));
+        _details.AddSection("Témoin",("Prénom",c.WitnessFirstName),("Nom",c.WitnessLastName),
+            ("Téléphone principal",c.WitnessPhone1),("Téléphone secondaire",c.WitnessPhone2),
+            ("CNIB",c.WitnessCnib),("Localisation",c.WitnessLocation));
         var records = contracts.Search(token,"").Where(c=>c.ClientId==_client.Id).ToArray();
         _contracts.DataSource = records.Select(c=>new ContractRow(c)).ToList();
         var active = records.Where(c=>!c.Cancelled).ToArray();
         _totals.Text = $"Versé : {active.Sum(c=>(decimal)c.Paid):N0} FCFA   •   Reste : {active.Sum(c=>(decimal)c.Remaining):N0} FCFA";
-        var lines = new List<string>();
+        _registrationStatus.ClearSections();
         foreach (var contract in records)
         {
-            lines.Add(contract.ShortReference);
+
             var dates = registrations.Handovers(token,contract.Id).ToDictionary(h=>h.Kind,h=>h.Date);
             string Status(HandoverKind kind) => dates.TryGetValue(kind,out var date) ? $"Remis le {date:d}" : "Non remis";
-            lines.Add($"Plaque provisoire : {Status(HandoverKind.TemporaryPlate)}");
-            lines.Add($"Récépissé de dépôt : {Status(HandoverKind.DepositReceipt)}");
-            lines.Add($"Plaque définitive : {Status(HandoverKind.FinalPlate)}");
-            lines.Add("");
+            _registrationStatus.AddSection(contract.ShortReference,("Plaque provisoire",Status(HandoverKind.TemporaryPlate)),
+                ("Récépissé de dépôt",Status(HandoverKind.DepositReceipt)),("Plaque définitive",Status(HandoverKind.FinalPlate)));
         }
-        _registrationStatus.Lines = lines.Count == 0 ? ["Aucun contrat associé."] : lines.ToArray();
+        if(records.Length==0) _registrationStatus.AddSection("Aucun contrat associé");
     }
 
     private void Edit()

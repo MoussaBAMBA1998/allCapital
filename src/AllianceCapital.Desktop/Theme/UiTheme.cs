@@ -8,7 +8,7 @@ internal static class UiTheme
         Page=ColorTranslator.FromHtml("#F5F7FA"), Card=Color.White, Subtle=ColorTranslator.FromHtml("#F0F3F7"),
         Border=ColorTranslator.FromHtml("#E2E8F0"), Text=ColorTranslator.FromHtml("#172B3A"), Secondary=ColorTranslator.FromHtml("#617286"),
         Success=ColorTranslator.FromHtml("#16845B"), Warning=ColorTranslator.FromHtml("#B7791F"), Danger=ColorTranslator.FromHtml("#C83B45");
-    public static readonly Font Body=new("Segoe UI",10f), Semibold=new("Segoe UI",10f,FontStyle.Bold), Heading=new("Segoe UI",18f,FontStyle.Bold);
+    public static readonly Font Body=new("Segoe UI",10f), Semibold=new("Segoe UI",10f,FontStyle.Bold), Subheading=new("Segoe UI",13f,FontStyle.Bold), Heading=new("Segoe UI",18f,FontStyle.Bold);
 
     public static void Apply(Form form)
     {
@@ -19,15 +19,16 @@ internal static class UiTheme
     {
         foreach(Control c in parent.Controls)
         {
-            if(c is DataGridView grid) StyleGrid(grid);
+            if(c is DetailSheet) continue;
+            if(c is DataGridView grid) { StyleGrid(grid); continue; }
             else if(c is Button b) StyleButton(b);
             else if(c is TextBox tb){tb.BorderStyle=BorderStyle.FixedSingle;tb.BackColor=Card;tb.ForeColor=Text;tb.Margin=new Padding(0,4,8,8);
                 if(parent is TableLayoutPanel && !tb.Multiline)tb.Dock=DockStyle.Top;
                 tb.Enter+=(_,_)=>tb.BackColor=ColorTranslator.FromHtml("#EAF2FA");tb.Leave+=(_,_)=>tb.BackColor=Card;}
             else if(c is ComboBox cb){cb.FlatStyle=FlatStyle.Flat;cb.BackColor=Card;cb.ForeColor=Text;cb.Margin=new Padding(0,4,8,8);}
-            else if(c is Label label && label.Font.Size<16){label.ForeColor=Text;label.Margin=new Padding(0,8,8,4);}
+            else if(c is Label label && label.Font.Size<16 && label.BackColor!=Subtle && label.Font.Style==FontStyle.Regular && label.ForeColor==SystemColors.ControlText){label.ForeColor=Text;label.Margin=new Padding(0,8,8,4);}
             else if(c is FlowLayoutPanel flow && flow.Dock==DockStyle.Top && flow.FlowDirection==FlowDirection.LeftToRight)
-            {flow.BackColor=Card;flow.Padding=new Padding(16,8,16,8);flow.AutoSize=true;flow.AutoSizeMode=AutoSizeMode.GrowAndShrink;flow.WrapContents=true;}
+            {if(flow.BackColor!=Navy)flow.BackColor=Card;flow.Padding=new Padding(16,8,16,8);flow.AutoSize=true;flow.AutoSizeMode=AutoSizeMode.GrowAndShrink;flow.WrapContents=true;}
             else if(c is FlowLayoutPanel flowPanel && !flowPanel.AutoSize){flowPanel.AutoScroll=true;}
             else if(c is TableLayoutPanel table && table.Dock==DockStyle.Fill){table.BackColor=Card;table.AutoScroll=true;}
             StyleControls(c);
@@ -57,11 +58,33 @@ internal static class UiTheme
     {
         grid.BorderStyle=BorderStyle.None;grid.BackgroundColor=Card;grid.EnableHeadersVisualStyles=false;grid.RowHeadersVisible=false;
         grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.None;grid.ColumnHeadersDefaultCellStyle.BackColor=Subtle;
-        grid.ColumnHeadersDefaultCellStyle.ForeColor=Secondary;grid.ColumnHeadersDefaultCellStyle.Font=Semibold;
+        grid.ColumnHeadersDefaultCellStyle.SelectionBackColor=Subtle;grid.ColumnHeadersDefaultCellStyle.SelectionForeColor=Navy;
+        grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(250,251,253);
+        grid.ColumnHeadersDefaultCellStyle.ForeColor=Navy;grid.ColumnHeadersDefaultCellStyle.Font=Semibold;
         grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         grid.DefaultCellStyle.BackColor=Card;grid.DefaultCellStyle.ForeColor=Text;grid.DefaultCellStyle.SelectionBackColor=ColorTranslator.FromHtml("#EAF0F7");grid.DefaultCellStyle.SelectionForeColor=Text;
-        grid.DefaultCellStyle.Padding=new Padding(8,2,8,2);grid.RowTemplate.Height=48;grid.GridColor=Border;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
-        grid.DataBindingComplete+=(_,_)=>{foreach(DataGridViewColumn col in grid.Columns){if(col.ValueType==typeof(long)||col.ValueType==typeof(int)||col.ValueType==typeof(decimal)){col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;col.DefaultCellStyle.Format="N0";}}grid.Invalidate();};
+        grid.DefaultCellStyle.Padding=new Padding(8,2,8,2);grid.RowTemplate.Height=Math.Max(grid.Font.Height+8,grid.LogicalToDeviceUnits(42));grid.GridColor=Border;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
+        void FormatColumns()
+        {
+            foreach(DataGridViewColumn col in grid.Columns)
+            {
+                if(col.ValueType==typeof(DateOnly)) col.DefaultCellStyle.Format="dd/MM/yyyy";
+                col.HeaderText=col.Name switch
+                {
+                    "PrixRéférence"=>"Prix de référence","ResteFCFA"=>"Reste dû","PrévuLe"=>"Rappel prévu",
+                    "TraitéLe"=>"Traité le","TraitéPar"=>"Traité par","DemandéLe"=>"Demandé le","DemandéPar"=>"Demandé par",
+                    "DécidéPar"=>"Décidé par","MotifDécision"=>"Motif de décision","Téléphone2"=>"Téléphone secondaire",_=>col.HeaderText
+                };
+                if(col.ValueType!=typeof(long) && col.ValueType!=typeof(int) && col.ValueType!=typeof(decimal))continue;
+                col.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleRight;
+                col.DefaultCellStyle.FormatProvider=System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+                bool financial=col.Name.StartsWith("Montant") || col.Name.StartsWith("Prix") || col.Name.StartsWith("Reste") || col.Name=="Versé";
+                col.DefaultCellStyle.Format=financial?"#,0' FCFA'":"0";
+                if(financial) col.AutoSizeMode=DataGridViewAutoSizeColumnMode.AllCells;
+            }
+        }
+        FormatColumns();
+        grid.DataBindingComplete+=(_,_)=>FormatColumns();
         grid.CellToolTipTextNeeded+=(_,e)=>
         {
             if (e.RowIndex>=0 && e.ColumnIndex>=0)
@@ -70,11 +93,11 @@ internal static class UiTheme
         grid.CellFormatting+=(_,e)=>
         {
             if(e.RowIndex<0||e.ColumnIndex<0||!string.Equals(grid.Columns[e.ColumnIndex].Name,"Statut",StringComparison.OrdinalIgnoreCase)||e.Value is not string status)return;
-            if(status is "Soldé" or "Disponible" or "Valide" or "Approuvée") { e.CellStyle!.ForeColor=Success; e.CellStyle.Font=Semibold; }
-            else if(status is "Annulé" or "Rejetée" or "Annulée") { e.CellStyle!.ForeColor=Danger; e.CellStyle.Font=Semibold; }
-            else if(status is "En attente" or "Vendue, remise en attente") { e.CellStyle!.ForeColor=Warning; e.CellStyle.Font=Semibold; }
+            if(status is "Soldé" or "Soldée" or "Payée d’avance" or "Traité" or "Disponible" or "Valide" or "Approuvée") { e.CellStyle!.BackColor=Color.FromArgb(232,245,239); e.CellStyle.ForeColor=Success; e.CellStyle.Font=Semibold; }
+            else if(status.StartsWith("En retard") || status is "Annulé" or "Rejetée" or "Annulée") { e.CellStyle!.BackColor=Color.FromArgb(252,235,237);e.CellStyle.ForeColor=Danger; e.CellStyle.Font=Semibold; }
+            else if(status is "Échéance à venir" or "Échéance aujourd’hui" or "À venir" or "Partiellement payée" or "En attente" or "Vendue, remise en attente") { e.CellStyle!.BackColor=Color.FromArgb(255,245,223);e.CellStyle.ForeColor=Navy; e.CellStyle.Font=Semibold; }
         };
-        grid.Paint+=(_,e)=>{if(grid.Rows.Count==0){TextRenderer.DrawText(e.Graphics,"Aucun résultat à afficher.",Body,grid.ClientRectangle,Secondary,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}};
+        grid.Paint+=(_,e)=>{if(grid.Rows.Count==0){TextRenderer.DrawText(e.Graphics,grid.AccessibleDescription??"Aucun résultat à afficher.",Body,grid.ClientRectangle,Secondary,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}};
     }
 }
 

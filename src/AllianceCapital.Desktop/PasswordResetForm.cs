@@ -10,7 +10,10 @@ internal sealed class PasswordResetForm : StyledForm
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,AutoScroll=true,Padding=new Padding(24)};Controls.Add(panel);
         panel.Controls.Add(new Label{Text="Transmettez le mot de passe temporaire confidentiellement. Le compte standard devra le changer à sa prochaine connexion.",AutoSize=true,MaximumSize=new Size(400,0)});
         TextBox Field(string name){panel.Controls.Add(new Label{Text=name,AutoSize=true,Margin=new Padding(0,12,0,4)});var field=new TextBox{UseSystemPasswordChar=true,MaxLength=256,Width=360};panel.Controls.Add(field);return field;}
-        var admin=Field("Votre mot de passe administrateur");var temporary=Field("Mot de passe temporaire (12 caractères minimum)");var confirm=Field("Confirmer le mot de passe temporaire");
+        panel.Controls.Add(WorkspaceLayout.Section("Vérification administrateur"));
+        var admin=Field("Votre mot de passe administrateur");
+        panel.Controls.Add(WorkspaceLayout.Section("Accès temporaire du compte standard"));
+        var temporary=Field("Mot de passe temporaire (12 caractères minimum)");var confirm=Field("Confirmer le mot de passe temporaire");
         var save=new Button{Text="Réinitialiser",AutoSize=true};UiTheme.AddBottomAction(this,save);
         save.Click+=(_,_)=>
         {
