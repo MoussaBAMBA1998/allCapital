@@ -12,7 +12,7 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
 {
     private ClientRecord _client = initial;
     private readonly DetailSheet _details = new();
-    private readonly Label _name = new() { Dock=DockStyle.Top,AutoSize=true,Font=UiTheme.Heading,Padding=new(12,8,12,4),UseMnemonic=false };
+    private readonly Label _name = new() { Dock=DockStyle.Top,AutoSize=true,Font=UiTheme.Heading,ForeColor=Color.White,Padding=new(0,2,0,4),UseMnemonic=false };
     private readonly Label _totals = WorkspaceLayout.Section("");
     private readonly DetailSheet _registrationStatus = new();
     private readonly DataGridView _contracts = new()
@@ -45,7 +45,14 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         var paperwork = new TabPage("Plaque et récépissé");
         paperwork.Controls.Add(_registrationStatus);
         tabs.TabPages.AddRange([identity,portfolio,paperwork]);
-        Controls.Add(tabs); Controls.Add(actions); Controls.Add(_name);
+        var masthead=new TableLayoutPanel { Dock=DockStyle.Top, AutoSize=true, ColumnCount=1,
+            BackColor=UiTheme.NavyDark, Padding=new(20,10,20,8) };
+        masthead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        masthead.Controls.Add(new Label { Text=_client.ShortReference, AutoSize=true,
+            Font=UiTheme.Semibold, ForeColor=UiTheme.OrangeLight, Margin=Padding.Empty });
+        masthead.Controls.Add(_name);
+        SignatureSurface.AccentRule(masthead,bottom:true);
+        Controls.Add(tabs); Controls.Add(actions); Controls.Add(masthead);
         SizeChanged+=(_,_)=>_name.MaximumSize=new(Math.Max(1,ClientSize.Width),0);
         edit.Click += (_, _) => Edit();
         photo.Click += (_, _) => ShowPhoto();
@@ -65,7 +72,7 @@ internal sealed class ClientDossier(ClientService clients, ContractService contr
         _client = clients.Search(token,_client.Reference).Single(c=>c.Id==_client.Id);
         Text = _client.DisplayName;
         var c = _client.Details;
-        _name.Text = _client.DisplayName;
+        _name.Text = $"{c.FirstName} {c.LastName}";
         _details.ClearSections();
         _details.AddSection("Identité du client", ("Prénom",c.FirstName),("Nom",c.LastName),
             ("Référence",_client.ShortReference),("CNIB",c.Cnib));

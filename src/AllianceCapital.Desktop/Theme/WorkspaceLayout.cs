@@ -13,12 +13,17 @@ internal static class WorkspaceLayout
         DateTimeOffset.TryParse(value,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out var date)
             ? date.ToLocalTime().ToString("dd/MM/yyyy HH:mm",French) : value ?? "—";
 
-    internal static Label Section(string title) => new()
+    internal static Label Section(string title)
     {
-        Text = title, AutoSize = true, Font = UiTheme.Semibold, ForeColor = UiTheme.Navy,
-        BackColor = UiTheme.Subtle, Padding = new(10, 7, 10, 7), Dock = DockStyle.Top,
-        Margin = new(0, 12, 0, 6), UseMnemonic = false
-    };
+        var heading=new Label
+        {
+            Text=title, AutoSize=true, Font=UiTheme.Subheading, ForeColor=UiTheme.Navy,
+            BackColor=UiTheme.WarmWhite, Padding=new(14,6,10,6), Dock=DockStyle.Top,
+            Margin=new(0,10,0,6), UseMnemonic=false
+        };
+        SignatureSurface.AccentRule(heading);
+        return heading;
+    }
 
     internal static void Field(TableLayoutPanel panel, string label, Control input)
     {
@@ -35,11 +40,12 @@ internal static class WorkspaceLayout
             AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = UiTheme.Subtle, Padding = new(8) };
         void Fact(string label, long value, bool prominent = false)
         {
-            var cell = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, BackColor = UiTheme.Card,
+            var cell = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, BackColor = prominent ? UiTheme.Navy : UiTheme.Card,
                 Padding = new(10, 5, 10, 5), Margin = new(4) };
-            cell.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = UiTheme.Secondary });
+            SignatureSurface.CardBorder(cell);
+            cell.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = prominent ? Color.White : UiTheme.Secondary });
             cell.Controls.Add(new Label { Text = Money(value), AutoSize = true,
-                ForeColor = UiTheme.Navy, Font = prominent ? UiTheme.Subheading : UiTheme.Semibold });
+                ForeColor = prominent ? UiTheme.OrangeLight : UiTheme.Navy, Font = prominent ? UiTheme.Subheading : UiTheme.Semibold });
             facts.Controls.Add(cell);
         }
         Fact("Prix contractuel",contract.Price);
@@ -82,9 +88,36 @@ internal static class WorkspaceLayout
         footer.Controls.Add(label);
         if(actions.Length>0)
         {
-            var tools=new FlowLayoutPanel { Dock=DockStyle.Top, AutoSize=true, WrapContents=true };
+            var tools=new FlowLayoutPanel { Dock=DockStyle.Top, AutoSize=true, WrapContents=true, BackColor=UiTheme.Card };
             tools.Controls.AddRange(actions);
             footer.Controls.Add(tools);
+            // Keep the record and its actions together on a wide window; stack them on a laptop.
+            void Arrange()
+            {
+                int width=footer.ClientSize.Width;
+                int actionsWidth=actions.Where(b=>b.Visible).Sum(b=>b.GetPreferredSize(Size.Empty).Width+b.Margin.Horizontal)
+                    + tools.Padding.Horizontal;
+                bool beside=width-actionsWidth>=footer.LogicalToDeviceUnits(340);
+                int columns=beside ? 2 : 1;
+                if(footer.ColumnCount!=columns)
+                {
+                    footer.SuspendLayout();
+                    if(!beside) footer.SetCellPosition(tools,new TableLayoutPanelCellPosition(0,1));
+                    footer.ColumnCount=columns;
+                    footer.ColumnStyles.Clear();
+                    footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+                    if(beside)
+                    {
+                        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                        footer.SetCellPosition(tools,new TableLayoutPanelCellPosition(1,0));
+                    }
+                    footer.ResumeLayout();
+                }
+                label.MaximumSize=new(Math.Max(1,beside?width-actionsWidth:width),0);
+            }
+            footer.SizeChanged+=(_,_)=>Arrange();
+            footer.VisibleChanged+=(_,_)=>Arrange();
+            grid.SelectionChanged+=(_,_)=>Arrange();
         }
         return footer;
     }
@@ -113,11 +146,17 @@ internal static class WorkspaceLayout
         {
             var selected = tabs.SelectedIndex == e.Index;
             var area = e.Bounds;
-            using var background = new SolidBrush(selected ? UiTheme.Navy : UiTheme.Subtle);
+            using var background = new SolidBrush(selected ? UiTheme.OrangeLight : UiTheme.Card);
             e.Graphics.FillRectangle(background, area);
+            if(selected)
+            {
+                using var accent=new SolidBrush(UiTheme.OrangeDark);
+                int line=tabs.LogicalToDeviceUnits(3);
+                e.Graphics.FillRectangle(accent,area.Left,area.Bottom-line,area.Width,line);
+            }
             TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, tabs.Font, area,
-                selected ? Color.White : UiTheme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            if (tabs.Focused && selected) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(area,-3,-3),Color.White,UiTheme.Navy);
+                selected ? UiTheme.NavyDark : UiTheme.Secondary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            if (tabs.Focused && selected) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(area,-3,-3),UiTheme.NavyDark,UiTheme.OrangeLight);
         };
         return tabs;
     }
@@ -154,7 +193,8 @@ internal sealed class DetailSheet : Panel
     internal void AddSection(string title, params (string Label,string? Value)[] facts)
     {
         var card = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.White, Padding = new(12,4,12,8), Margin = new(0,0,0,10) };
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.White, Padding = new(12,4,12,8), Margin = new(4,0,6,12) };
+        SignatureSurface.CardBorder(card);
         card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,35));
         card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,65));
         var heading = WorkspaceLayout.Section(title);

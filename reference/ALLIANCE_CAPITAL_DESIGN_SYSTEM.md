@@ -153,6 +153,25 @@ lecture de tableaux et la consultation de montants.
   `State.InfoLight`       `#EAF2FA`               Fond information
   -----------------------------------------------------------------------
 
+### Signature orange et surfaces de travail
+
+| Jeton | Couleur | Usage |
+|---|---|---|
+| Accent.Orange | `#E58A2B` | Repère de navigation, filet de section, connexion et enregistrement du paiement |
+| Accent.OrangeDark | `#984C10` | Soulignement de l’onglet actif et contour interactif sur fond clair |
+| Accent.OrangeLight | `#FFF1DF` | Ligne sélectionnée, champ en cours de saisie et sélecteur de période |
+| Accent.OrangeHover | `#F0A44F` | Survol d’une action signature avec texte marine foncé |
+| Surface.WarmWhite | `#FFFCF7` | Titres de section et bandeau de page entre le fond gris et les cartes blanches |
+
+Le marine structure la navigation, l’identité du dossier et le solde contractuel.
+Dans la fiche client, la référence précède le nom ; les actions et les coordonnées restent sur des surfaces distinctes.
+Le bandeau contextuel des listes rapproche la sélection de ses commandes lorsque la largeur le permet.
+Les valeurs en FCFA gardent leur taille naturelle et les blocs financiers reviennent à la ligne.
+
+Les boutons signature portent un texte marine foncé. Les opérations destructives conservent le rouge.
+Une sélection peut être orange quelle que soit la situation métier. Le badge de statut porte son propre libellé
+et sa couleur fonctionnelle, y compris sur une ligne sélectionnée. Le logo officiel conserve ses couleurs originales.
+
 ### 3.2. Règles d'utilisation des couleurs
 
 -   Le bleu marine représente l'identité et la navigation.
@@ -282,13 +301,12 @@ lisible ; - conserver ses proportions ; - ne pas le déformer, recolorer
 ou redessiner ; - prévoir une variante compacte si la navigation est
 réduite.
 
-Entrées de navigation, selon les modules réellement présents dans
-l'application : - Tableau de bord - Clients - Motos / Stock - Contrats -
-Paiements - Rappels / Relances - Documents - Sauvegardes / Paramètres
+La navigation reprend les écrans disponibles : Tableau de bord, Clients, Motos / Stock,
+Contrats, Rappels et Demandes.
 
 Chaque entrée doit contenir une icône simple et un libellé. L'entrée
 active doit être immédiatement identifiable par un fond bleu plus clair
-ou une surface contrastée, un indicateur latéral discret et un texte
+ou une surface contrastée, un indicateur latéral orange et un texte
 suffisamment contrasté.
 
 Ne pas ajouter des entrées qui ne correspondent pas à une fonctionnalité
@@ -434,7 +452,7 @@ La saisie doit être rapide, guidée et cohérente.
 
 ### 9.3. Boutons
 
-**Primaire :** fond bleu marine, texte blanc.\
+**Primaire :** fond bleu marine et texte blanc. La connexion et l’enregistrement du paiement utilisent le fond signature orange et le texte marine foncé.\
 **Secondaire :** fond blanc, bordure claire, texte bleu/gris foncé.\
 **Destructif :** rouge réservé aux suppressions ou annulations
 réellement destructives, avec confirmation.\

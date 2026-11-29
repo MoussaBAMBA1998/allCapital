@@ -8,6 +8,9 @@ internal static class UiTheme
         Page=ColorTranslator.FromHtml("#F5F7FA"), Card=Color.White, Subtle=ColorTranslator.FromHtml("#F0F3F7"),
         Border=ColorTranslator.FromHtml("#E2E8F0"), Text=ColorTranslator.FromHtml("#172B3A"), Secondary=ColorTranslator.FromHtml("#617286"),
         Success=ColorTranslator.FromHtml("#16845B"), Warning=ColorTranslator.FromHtml("#B7791F"), Danger=ColorTranslator.FromHtml("#C83B45");
+    public static readonly Color Orange=ColorTranslator.FromHtml("#E58A2B"), OrangeDark=ColorTranslator.FromHtml("#984C10"),
+        OrangeLight=ColorTranslator.FromHtml("#FFF1DF"), OrangeHover=ColorTranslator.FromHtml("#F0A44F"),
+        WarmWhite=ColorTranslator.FromHtml("#FFFCF7");
     public static readonly Font Body=new("Segoe UI",10f), Semibold=new("Segoe UI",10f,FontStyle.Bold), Subheading=new("Segoe UI",13f,FontStyle.Bold), Heading=new("Segoe UI",18f,FontStyle.Bold);
 
     public static void Apply(Form form)
@@ -24,8 +27,8 @@ internal static class UiTheme
             else if(c is Button b) StyleButton(b);
             else if(c is TextBox tb){tb.BorderStyle=BorderStyle.FixedSingle;tb.BackColor=Card;tb.ForeColor=Text;tb.Margin=new Padding(0,4,8,8);
                 if(parent is TableLayoutPanel && !tb.Multiline)tb.Dock=DockStyle.Top;
-                tb.Enter+=(_,_)=>tb.BackColor=ColorTranslator.FromHtml("#EAF2FA");tb.Leave+=(_,_)=>tb.BackColor=Card;}
-            else if(c is ComboBox cb){cb.FlatStyle=FlatStyle.Flat;cb.BackColor=Card;cb.ForeColor=Text;cb.Margin=new Padding(0,4,8,8);}
+                tb.Enter+=(_,_)=>tb.BackColor=OrangeLight;tb.Leave+=(_,_)=>tb.BackColor=Card;}
+            else if(c is ComboBox cb){cb.FlatStyle=FlatStyle.Flat;cb.BackColor=WarmWhite;cb.ForeColor=Navy;cb.Enter+=(_,_)=>cb.BackColor=OrangeLight;cb.Leave+=(_,_)=>cb.BackColor=WarmWhite;cb.Margin=new Padding(0,4,8,8);}
             else if(c is Label label && label.Font.Size<16 && label.BackColor!=Subtle && label.Font.Style==FontStyle.Regular && label.ForeColor==SystemColors.ControlText){label.ForeColor=Text;label.Margin=new Padding(0,8,8,4);}
             else if(c is FlowLayoutPanel flow && flow.Dock==DockStyle.Top && flow.FlowDirection==FlowDirection.LeftToRight)
             {if(flow.BackColor!=Navy)flow.BackColor=Card;flow.Padding=new Padding(16,8,16,8);flow.AutoSize=true;flow.AutoSizeMode=AutoSizeMode.GrowAndShrink;flow.WrapContents=true;}
@@ -49,9 +52,12 @@ internal static class UiTheme
             b.Text.StartsWith("Envoyer",StringComparison.OrdinalIgnoreCase)||b.Text.StartsWith("Se connecter",StringComparison.OrdinalIgnoreCase)||
             b.Text.StartsWith("Confirmer l'approbation",StringComparison.OrdinalIgnoreCase);
         var danger=b.Text.StartsWith("Annuler le contrat",StringComparison.OrdinalIgnoreCase)||b.Text.StartsWith("Confirmer le rejet",StringComparison.OrdinalIgnoreCase);
+        bool signature=b.Text is "Se connecter" or "Enregistrer le paiement";
         b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=primary||danger?0:1;b.FlatAppearance.BorderColor=Border;
-        b.BackColor=danger?Danger:primary?Navy:Card;b.ForeColor=primary||danger?Color.White:Navy;
-        b.FlatAppearance.MouseOverBackColor=danger?Color.FromArgb(165,43,52):primary?NavyDark:Subtle;
+        b.BackColor=signature?Orange:danger?Danger:primary?Navy:Card;b.ForeColor=signature?NavyDark:primary||danger?Color.White:Navy;
+        b.FlatAppearance.MouseDownBackColor=signature?OrangeLight:primary?Navy:Subtle;
+        b.FlatAppearance.MouseOverBackColor=signature?OrangeHover:danger?Color.FromArgb(165,43,52):primary?NavyDark:WarmWhite;
+        b.Paint-=SignatureSurface.ButtonFocus; b.Paint+=SignatureSurface.ButtonFocus;
         b.Font=Semibold;b.AutoSize=true;b.MinimumSize=new Size(0,38);b.Padding=new Padding(12,4,12,4);b.Margin=new Padding(0,2,8,2);b.UseVisualStyleBackColor=false;
     }
     private static void StyleGrid(DataGridView grid)
@@ -62,7 +68,7 @@ internal static class UiTheme
         grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(250,251,253);
         grid.ColumnHeadersDefaultCellStyle.ForeColor=Navy;grid.ColumnHeadersDefaultCellStyle.Font=Semibold;
         grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        grid.DefaultCellStyle.BackColor=Card;grid.DefaultCellStyle.ForeColor=Text;grid.DefaultCellStyle.SelectionBackColor=ColorTranslator.FromHtml("#EAF0F7");grid.DefaultCellStyle.SelectionForeColor=Text;
+        grid.DefaultCellStyle.BackColor=Card;grid.DefaultCellStyle.ForeColor=Text;grid.DefaultCellStyle.SelectionBackColor=OrangeLight;grid.DefaultCellStyle.SelectionForeColor=Text;
         grid.DefaultCellStyle.Padding=new Padding(8,2,8,2);grid.RowTemplate.Height=Math.Max(grid.Font.Height+8,grid.LogicalToDeviceUnits(42));grid.GridColor=Border;grid.CellBorderStyle=DataGridViewCellBorderStyle.SingleHorizontal;
         void FormatColumns()
         {
@@ -97,7 +103,8 @@ internal static class UiTheme
             else if(status.StartsWith("En retard") || status is "Annulé" or "Rejetée" or "Annulée") { e.CellStyle!.BackColor=Color.FromArgb(252,235,237);e.CellStyle.ForeColor=Danger; e.CellStyle.Font=Semibold; }
             else if(status is "Échéance à venir" or "Échéance aujourd’hui" or "À venir" or "Partiellement payée" or "En attente" or "Vendue, remise en attente") { e.CellStyle!.BackColor=Color.FromArgb(255,245,223);e.CellStyle.ForeColor=Navy; e.CellStyle.Font=Semibold; }
         };
-        grid.Paint+=(_,e)=>{if(grid.Rows.Count==0){TextRenderer.DrawText(e.Graphics,grid.AccessibleDescription??"Aucun résultat à afficher.",Body,grid.ClientRectangle,Secondary,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}};
+        grid.CellPainting+=SignatureSurface.StatusCell;
+        grid.Paint+=SignatureSurface.EmptyGrid;
     }
 }
 
@@ -113,6 +120,20 @@ internal class StyledForm : Form
     protected override void OnShown(EventArgs e)
     {
         UiTheme.Apply(this);
+        if(TopLevel && Controls.OfType<TableLayoutPanel>().FirstOrDefault(panel=>
+            panel.Dock==DockStyle.Fill && panel.AutoScroll && panel.ColumnCount==1) is {} fields)
+        {
+            // Keep the original scroll container, field order and fixed action strip.
+            void FitFields()
+            {
+                int inset=Math.Max(fields.LogicalToDeviceUnits(16),
+                    (fields.ClientSize.Width-fields.LogicalToDeviceUnits(720))/2);
+                var padding=new Padding(inset,fields.Padding.Top,inset,fields.Padding.Bottom);
+                if(fields.Padding!=padding)fields.Padding=padding;
+            }
+            fields.ClientSizeChanged+=(_,_)=>FitFields();
+            FitFields();
+        }
         if (TopLevel && WindowState == FormWindowState.Normal)
         {
             var area = Screen.FromControl(Owner ?? this).WorkingArea;
@@ -139,8 +160,8 @@ internal sealed class NavButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        if(Selected){using var indicator=new SolidBrush(Color.FromArgb(220,20,33));e.Graphics.FillRectangle(indicator,0,6,3,Height-12);}
-        UiIcons.Draw(e.Graphics,_icon,new Rectangle(20,(Height-20)/2,20,20),Color.FromArgb(232,242,252));
+        if(Selected){using var indicator=new SolidBrush(UiTheme.Orange);e.Graphics.FillRectangle(indicator,0,6,3,Height-12);}
+        UiIcons.Draw(e.Graphics,_icon,new Rectangle(20,(Height-20)/2,20,20),Selected?UiTheme.Orange:Color.FromArgb(232,242,252));
         if(Focused && ShowFocusCues)
             ControlPaint.DrawFocusRectangle(e.Graphics,new Rectangle(6,4,Width-12,Height-8),ForeColor,BackColor);
     }

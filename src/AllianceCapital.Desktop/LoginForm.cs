@@ -63,6 +63,7 @@ internal sealed class LoginForm : StyledForm
         var brand=new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=true,Padding=new(8),BackColor=UiTheme.Navy };
         brand.Controls.Add(new PictureBox { Image=_logo,SizeMode=PictureBoxSizeMode.Zoom,Size=new(56,56),AccessibleName="Logo Alliance Capital" });
         brand.Controls.Add(new Label { Text="Alliance Capital",AutoSize=true,Font=UiTheme.Heading,ForeColor=Color.White,Margin=new(10,12,0,0) });
+        SignatureSurface.AccentRule(brand,bottom:true);
         _panel.Controls.Add(brand);
 #if ALLIANCE_DEMO
         AddLabel("Mode TEST — données fictives uniquement");

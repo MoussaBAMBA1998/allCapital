@@ -38,6 +38,7 @@ internal sealed class DashboardView : Form
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
         Font=UiTheme.Body;BackColor=UiTheme.Page;
         Controls.Add(_scroll);Controls.Add(_selector);
+        _mode.FlatStyle=FlatStyle.Flat; _mode.BackColor=UiTheme.OrangeLight; _mode.ForeColor=UiTheme.NavyDark;
         _mode.Items.AddRange(["Vue mensuelle","Vue annuelle"]); _mode.SelectedIndex=0; _mode.Width=156;
         _month.Items.AddRange(Fr.DateTimeFormat.MonthNames.Take(12).Cast<object>().ToArray());
         _month.SelectedIndex=DateTime.Today.Month-1; _year.Value=DateTime.Today.Year;

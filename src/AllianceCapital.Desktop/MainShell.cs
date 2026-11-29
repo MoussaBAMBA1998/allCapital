@@ -32,10 +32,11 @@ internal sealed class MainShell : Form
 #endif
         AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;Font=UiTheme.Body;BackColor=UiTheme.Page;
         var sidebar=new Panel{Dock=DockStyle.Left,Width=270,BackColor=UiTheme.Navy,AutoScroll=true};
-        var brand=new TableLayoutPanel{Dock=DockStyle.Top,Height=116,BackColor=UiTheme.Navy,Padding=new Padding(20,20,12,16),ColumnCount=1,RowCount=2};
+        var brand=new TableLayoutPanel{Dock=DockStyle.Top,Height=96,BackColor=UiTheme.NavyDark,Padding=new Padding(20,20,12,16),ColumnCount=1,RowCount=2};
         brand.RowStyles.Add(new RowStyle(SizeType.AutoSize));brand.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var name=new Label{Text="Alliance Capital",ForeColor=Color.White,Font=new Font("Segoe UI",14,FontStyle.Bold),AutoSize=true,Margin=new Padding(0,0,0,4)};
         var label=new Label{Text="GESTION COMMERCIALE",ForeColor=Color.FromArgb(205,220,235),Font=new Font("Segoe UI",8.5f),AutoSize=true,Margin=Padding.Empty};
+        SignatureSurface.AccentRule(brand,bottom:true);
         brand.Controls.Add(name);brand.Controls.Add(label);
         var navPanel=new Panel{Dock=DockStyle.Top,Height=288,BackColor=UiTheme.Navy};
         var entries=new (string title,int icon,string subtitle,Func<Form> create)[]
@@ -72,7 +73,7 @@ internal sealed class MainShell : Form
         }
         Shown+=(_,_)=>FitSidebar();
         DpiChanged+=(_,_)=>BeginInvoke(FitSidebar);
-        var header=new Panel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(16,8,16,4),BackColor=UiTheme.Page};
+        var header=new Panel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Padding=new Padding(24,10,16,8),BackColor=UiTheme.WarmWhite};
         var headerLayout=new FlowLayoutPanel{Dock=DockStyle.Top,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true};
         headerLayout.Controls.Add(_title);headerLayout.Controls.Add(_subtitle);header.Controls.Add(headerLayout);
         var body=new Panel{Dock=DockStyle.Fill,BackColor=UiTheme.Page};body.Controls.Add(_content);body.Controls.Add(header);

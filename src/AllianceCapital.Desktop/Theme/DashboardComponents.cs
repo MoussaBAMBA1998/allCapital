@@ -67,7 +67,7 @@ internal sealed class KpiCard : Button
         using var path=new GraphicsPath();
         path.AddArc(0,0,d,d,180,90);path.AddArc(Width-1-d,0,d,d,270,90);
         path.AddArc(Width-1-d,Height-1-d,d,d,0,90);path.AddArc(0,Height-1-d,d,d,90,90);path.CloseFigure();
-        using var border=new Pen(Focused || (TabStop && ClientRectangle.Contains(PointToClient(MousePosition))) ? UiTheme.Navy:UiTheme.Border);
+        using var border=new Pen(Focused || (TabStop && ClientRectangle.Contains(PointToClient(MousePosition))) ? UiTheme.OrangeDark:UiTheme.Border);
         g.FillPath(Brushes.White,path);g.DrawPath(border,path);
         int y=pad;
         void Draw(string text,Font font,int w,Color color)
