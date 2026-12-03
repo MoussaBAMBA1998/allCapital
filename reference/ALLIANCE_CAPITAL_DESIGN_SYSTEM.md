@@ -8,6 +8,10 @@ existante**\
 **Priorité :** qualité visuelle premium, ergonomie irréprochable,
 simplicité d'utilisation
 
+**Révision consolidée du 3 décembre 2026.** Cette spécification prépare les
+prochaines évolutions visuelles. Sa mise à jour documentaire ne déclenche aucune
+modification du code, des données ou du comportement de l'application.
+
 ------------------------------------------------------------------------
 
 ## 1. Objet et périmètre de ce document
@@ -36,9 +40,9 @@ conception fonctionnelle.
     service uniquement pour des raisons esthétiques.
 -   Ne pas réécrire la logique métier dans les formulaires.
 -   Ne pas transformer l'application en ERP complexe.
--   En cas de conflit entre ce document et une règle métier déjà
-    validée, **la règle métier existante prévaut**. Signaler le conflit
-    au lieu de prendre une décision silencieuse.
+-   Les règles métier implémentées et les dernières exigences approuvées
+    prévalent sur les descriptions historiques de ce document. Toute évolution
+    fonctionnelle nécessite une demande explicite distincte.
 
 Le résultat doit être une application Windows soignée, cohérente et
 crédible, avec une finition visuelle comparable à un logiciel
@@ -107,9 +111,7 @@ lecture de tableaux et la consultation de montants.
                                                   sélectionnés, badges
                                                   bleus
 
-  `Brand.Red`             `#DC1421`               Accent de marque,
-                                                  action destructive avec
-                                                  prudence
+  `Brand.Red`             `#DC1421`               Rouge du logo officiel
 
   `Brand.RedLight`        `#FCEBED`               Fond d'alerte rouge
                                                   très léger
@@ -153,14 +155,14 @@ lecture de tableaux et la consultation de montants.
   `State.InfoLight`       `#EAF2FA`               Fond information
   -----------------------------------------------------------------------
 
-### Signature orange et surfaces de travail
+### 3.2. Signature orange et surfaces de travail
 
 | Jeton | Couleur | Usage |
 |---|---|---|
-| Accent.Orange | `#E58A2B` | Repère de navigation, filet de section, connexion et enregistrement du paiement |
-| Accent.OrangeDark | `#984C10` | Soulignement de l’onglet actif et contour interactif sur fond clair |
+| Accent.Orange | `#E58A2B` | Actions opérationnelles principales et repères de navigation |
+| Accent.OrangeDark | `#B95F13` | État appuyé, bordures et accents renforcés |
 | Accent.OrangeLight | `#FFF1DF` | Ligne sélectionnée, champ en cours de saisie et sélecteur de période |
-| Accent.OrangeHover | `#F0A44F` | Survol d’une action signature avec texte marine foncé |
+| Accent.OrangeHover | `#CB701B` | Survol d’une action signature |
 | Surface.WarmWhite | `#FFFCF7` | Titres de section et bandeau de page entre le fond gris et les cartes blanches |
 
 Le marine structure la navigation, l’identité du dossier et le solde contractuel.
@@ -168,11 +170,12 @@ Dans la fiche client, la référence précède le nom ; les actions et les coord
 Le bandeau contextuel des listes rapproche la sélection de ses commandes lorsque la largeur le permet.
 Les valeurs en FCFA gardent leur taille naturelle et les blocs financiers reviennent à la ligne.
 
-Les boutons signature portent un texte marine foncé. Les opérations destructives conservent le rouge.
+Les boutons signature portent un texte marine foncé. Les approbations positives
+utilisent le vert et les rejets ou opérations destructives utilisent le rouge.
 Une sélection peut être orange quelle que soit la situation métier. Le badge de statut porte son propre libellé
 et sa couleur fonctionnelle, y compris sur une ligne sélectionnée. Le logo officiel conserve ses couleurs originales.
 
-### 3.2. Règles d'utilisation des couleurs
+### 3.3. Règles d'utilisation des couleurs
 
 -   Le bleu marine représente l'identité et la navigation.
 -   Le rouge de la marque est un accent, pas un code universel d'erreur.
@@ -181,12 +184,22 @@ et sa couleur fonctionnelle, y compris sur une ligne sélectionnée. Le logo off
 -   Un retard doit être reconnaissable sans dépendre uniquement de la
     couleur : ajouter un libellé explicite et, si possible, une icône.
 -   Le vert signifie uniquement une réussite ou un état positif.
--   Le jaune/orange indique une échéance proche ou une vigilance.
+-   Une vigilance utilise exclusivement `State.Warning` et `State.WarningLight`,
+    avec un libellé explicite et une icône d'avertissement. L'orange signature
+    indique une interaction ou une sélection. Il ne signifie jamais à lui seul
+    qu'une échéance est proche.
 -   Le rouge fonctionnel indique une erreur, un retard ou une action
     destructive.
 -   Ne pas multiplier les couleurs saturées.
 -   Ne pas utiliser de dégradés comme décoration.
 -   Vérifier le contraste des textes, boutons et badges.
+
+Mesurer un contraste d'au moins 4,5:1 pour les textes courants et 3:1 pour
+les grands textes et repères de contrôle. Un texte marine foncé est retenu sur
+`Accent.Orange`. Vérifier séparément le survol `Accent.OrangeHover`, plus sombre.
+Si une combinaison d'état n'atteint pas le seuil, employer un fond clair et une
+bordure accentuée tout en conservant les jetons approuvés. Les états successifs
+ne doivent jamais rendre le libellé moins lisible.
 
 ------------------------------------------------------------------------
 
@@ -290,7 +303,14 @@ environ 768 px. - Navigation latérale : 220 à 240 px. - Barre supérieure
 Ces dimensions ne doivent jamais être codées comme des contraintes
 rigides. La fenêtre doit rester redimensionnable et s'adapter aux
 résolutions plus petites. Tester également la mise à l'échelle Windows à
-100 %, 125 % et 150 %.
+100 %, 125 %, 150 % et 200 %.
+
+Les grandes listes, fiches clients, fiches motos, contrats, échéanciers,
+historiques de paiement, rappels et demandes occupent l'espace de travail
+principal ou s'ouvrent maximisés. Utiliser `DockStyle.Fill` pour une page intégrée
+et `WindowState.Maximized` pour une grande fenêtre autonome. Les confirmations,
+la connexion et les dialogues simples peuvent rester compacts, centrés sur leur
+propriétaire et ajustés à la zone de travail de l'écran.
 
 ### 6.2. Navigation latérale
 
@@ -318,9 +338,12 @@ Afficher : - le nom de la page ou un fil d'Ariane lorsque cela aide à se
 repérer ; - éventuellement la date du jour ; - les actions globales
 réellement utiles ; - un accès discret aux paramètres si déjà prévu.
 
-Ne pas inventer un profil utilisateur, une cloche de notification
-connectée ou un avatar si l'application ne possède pas ces
-fonctionnalités.
+Le centre de notifications est une évolution approuvée à implémenter dans une
+tâche ultérieure. Son accès prendra place dans la barre supérieure et remplacera
+le bouton d'accès aux priorités du tableau de bord. La présente spécification ne
+déclare pas ce centre disponible. Son contenu devra réutiliser les alertes et
+autorisations existantes. Les règles de traitement explicite des rappels
+continuent à s'appliquer.
 
 ### 6.4. Zone de contenu
 
@@ -331,6 +354,14 @@ fonctionnalités.
 -   Les actions secondaires sont visuellement moins fortes.
 -   Éviter les panneaux qui se chevauchent et les fenêtres surgissantes
     inutiles.
+
+Un en-tête comporte un titre, une référence ou un contexte utile et les actions
+de page autorisées. Sa hauteur suit le texte par `AutoSize`. Les formulaires
+utilisent deux colonnes équilibrées lorsque chacune conserve au moins 300 px
+logiques de contenu, puis une colonne. Limiter une ligne de saisie simple à
+environ 720 px logiques. Les listes et les tableaux exploitent la largeur
+disponible. Le défilement appartient au contenu ; la barre d'actions reste
+accessible par `DockStyle.Bottom`, avec retour à la ligne des boutons.
 
 ------------------------------------------------------------------------
 
@@ -346,9 +377,17 @@ Sous-titre court : « Vue d'ensemble de l'activité ».
 
 ### 7.2. Indicateurs
 
-Présenter les indicateurs déjà disponibles dans la logique existante
-sous forme de cartes KPI : - Motos disponibles. - Contrats actifs. -
-Contrats soldés. - Clients en retard. - Montants restant à encaisser.
+Préserver la structure approuvée, les vues mensuelle et annuelle et leurs
+sélecteurs. Les KPI financiers couvrent les encaissements du jour et de la
+période, le reste contractuel total, les échéances impayées, le taux de
+recouvrement et la valeur des nouveaux contrats. Les indicateurs commerciaux
+et de stock ainsi que les cinq graphiques existants restent en place.
+
+Conserver les calculs, comparaisons et filtres existants. Les encaissements
+reposent sur les dates effectives des paiements ; le taux de recouvrement
+repose sur les allocations aux échéances exigibles au point de clôture retenu.
+Les soldes opérationnels actuels et les données historiques portent leurs
+libellés respectifs. Une harmonisation visuelle ne modifie aucune formule.
 
 Ne pas afficher un chiffre fictif. Les valeurs doivent provenir des
 données réelles. Si aucune donnée n'existe, afficher un état vide
@@ -370,6 +409,12 @@ il doit orienter la secrétaire vers l'action.
 
 Ne pas créer de nouvelles règles de calcul des rappels dans l'interface.
 
+Le bouton historique « Actions prioritaires » sera remplacé par l'accès au
+centre de notifications prévu en section 6.3. Les alertes actuelles, le tableau
+des contrats prioritaires et l'accès aux rappels doivent rester accessibles
+lors de cette transition. La sélection d'une période historique garde visibles
+les urgences actuelles.
+
 ------------------------------------------------------------------------
 
 ## 8. Design des listes et tableaux
@@ -389,6 +434,26 @@ lisibles, denses juste ce qu'il faut, et faciles à parcourir.
 -   Montants alignés à droite.
 -   Dates alignées de manière cohérente.
 -   Statuts affichés en badges textuels.
+
+Placer la référence métier courte en première colonne de données lorsqu'elle
+existe. La colonne de sélection ou d'actions techniques éventuelle précède
+seulement les données. Conserver un ordre identique dans les listes comparables.
+
+Pour `DataGridView`, désactiver les en-têtes de ligne inutiles et les styles
+visuels natifs des en-têtes. Prévoir 8 à 12 px logiques de marge horizontale et
+4 à 6 px verticale par cellule. Mesurer les références, dates, statuts et
+montants avec leur police réelle. Réserver `Fill` aux colonnes textuelles
+extensibles ; utiliser `DisplayedCells` avec une largeur minimale mesurée pour
+les montants. Une longue valeur doit rester entièrement lisible après tri ou
+changement de sélection. Autoriser le défilement horizontal lorsque la somme
+des largeurs minimales l'impose, et le défilement vertical pour les résultats.
+
+Les montants affichent les séparateurs français et l'unité FCFA, alignés à
+droite. Les dates affichent `dd/MM/yyyy`. Les badges comportent un texte et
+conservent leur sens sur une ligne sélectionnée. Un survol léger utilise une
+surface neutre ; la sélection utilise un fond orange clair avec texte marine.
+Pendant le chargement, afficher un état transitoire distinct d'une liste vide
+et conserver une largeur de colonnes stable.
 
 ### 8.2. Contrôles au-dessus des listes
 
@@ -419,6 +484,36 @@ chargement.
 Les états vides doivent expliquer simplement quoi faire ensuite, sans
 afficher un écran blanc.
 
+### 8.5. Recherche et sélection d'une entité
+
+Créer un composant WinForms réutilisable à partir d'un `UserControl`, d'un
+`TextBox` et d'une liste de suggestions ancrée sous la zone de recherche.
+
+- Hauteur de saisie de 40 px logiques, rayon de 8 px et bordure de 1 px.
+- Icône de recherche de 18 à 20 px intégrée à gauche, avec 12 px de marge et
+  8 px entre l'icône et le texte. L'icône reste décorative pour le clavier.
+- Suggestions affichées directement sous la recherche, sur la même largeur,
+  avec au maximum six lignes de 44 à 52 px, puis défilement. Repositionner la
+  liste dans la zone de travail si le bas de l'écran limite sa hauteur.
+- Chaque suggestion montre la référence courte puis le nom et un élément
+  discriminant existant, par exemple le téléphone ou le châssis.
+- Flèches Haut/Bas pour parcourir, Entrée pour sélectionner, Échap pour fermer,
+  clic pour choisir et Tab pour poursuivre la saisie. Le focus doit être visible.
+- La sélection alimente un champ dédié montrant uniquement l'enregistrement
+  choisi. La liste de résultats appartient à la recherche. Prévoir une action
+  neutre pour changer la sélection sans modifier l'enregistrement métier.
+- Aucun bouton de recherche séparé sous le champ. Une saisie déclenche les
+  suggestions avec un délai indicatif de 200 ms. Ignorer les réponses obsolètes
+  si une recherche précédente termine après une saisie plus récente.
+- Prévoir les états chargement, aucun résultat, erreur et sélection invalide.
+  Un résultat homonyme exige une sélection explicite, sans validation implicite.
+- Fournir `AccessibleName`, ordre de tabulation et annonce du résultat choisi.
+
+Le filtrage ordinaire d'un tableau conserve les résultats dans ce tableau et
+ne crée pas de sélection métier dans un champ distinct. Il applique la recherche
+aux données consultées, affiche le nombre de résultats et permet d'effacer le
+filtre. Réutiliser l'enveloppe visuelle de recherche et l'icône intégrée.
+
 ------------------------------------------------------------------------
 
 ## 9. Formulaires et saisie
@@ -445,18 +540,44 @@ La saisie doit être rapide, guidée et cohérente.
 
 -   Hauteur indicative : 38 à 42 px.
 -   Bordure claire au repos.
--   Bordure bleue au focus.
+-   Bordure renforcée au focus avec repère orange et contraste mesuré.
 -   Fond désactivé distinct mais lisible.
 -   Indication d'erreur en rouge, avec un message concret.
 -   Taille de texte au moins équivalente au texte courant.
 
 ### 9.3. Boutons
 
-**Primaire :** fond bleu marine et texte blanc. La connexion et l’enregistrement du paiement utilisent le fond signature orange et le texte marine foncé.\
-**Secondaire :** fond blanc, bordure claire, texte bleu/gris foncé.\
-**Destructif :** rouge réservé aux suppressions ou annulations
-réellement destructives, avec confirmation.\
-**Lien/action discrète :** texte bleu, sans fond lourd.
+| Variante sémantique | Traitement | Usage |
+|---|---|---|
+| Opération principale | Orange premium, texte marine foncé | Créer, enregistrer, soumettre un paiement ou une demande |
+| Consultation et édition | Marine, texte blanc | Ouvrir une fiche, consulter, modifier, naviguer vers un contenu important |
+| Approbation positive | `State.Success`, texte blanc | Approuver explicitement une demande autorisée |
+| Rejet ou destruction | `State.Danger`, texte blanc | Rejeter, supprimer ou annuler un contrat avec conséquence métier |
+| Secondaire | Blanc, bordure grise, texte marine | Revenir, fermer, abandonner une saisie, annuler un dialogue |
+| Contexte sélectionné | Orange clair, texte marine, bordure orange | Filtre actif, option choisie, élément contextuel mis en évidence |
+
+L'intention détermine la variante. « Annuler » un dialogue est neutre ;
+« Annuler le contrat » est destructif. Définir une propriété de variante commune
+au composant, indépendante du préfixe de son libellé. Les écrans utilisent cette
+propriété et les jetons partagés. Les couleurs locales arbitraires sont exclues.
+
+Spécifications de composant à 96 DPI
+
+- Rayon de 8 px logiques, hauteur minimale 40 px, 44 px pour l'action principale.
+- Padding horizontal de 16 px et vertical de 8 px ; espacement de 8 px entre boutons.
+- Segoe UI Semibold 10 pt ; agrandir le bouton pour un libellé long.
+- Icône de 18 à 20 px à gauche, centrée verticalement, écart de 8 px avant le texte.
+- Survol orange avec `Accent.OrangeHover` si le contraste atteint le seuil ;
+  sinon fond clair et bordure `Accent.OrangeDark`. État appuyé orange foncé
+  si lisible, sinon surface claire avec bordure renforcée.
+- Survol marine avec `Brand.NavyDark`. Pour les variantes fonctionnelles,
+  conserver la famille succès ou danger et un contour renforcé à l'appui.
+- Focus clavier visible de 2 px avec décalage de 2 px ; adapter sa couleur
+  au fond. `Enter` et `Space` doivent agir comme le clic selon le contexte.
+- Désactivé avec fond `Surface.Subtle`, texte `Text.Secondary`, bordure grise,
+  sans effet de survol, tout en conservant le libellé et la dimension.
+- Après activation, bloquer la répétition pendant une opération en cours et
+  rétablir le contrôle à la fin. Le retour de succès attend le résultat métier.
 
 Les boutons doivent avoir : - un libellé explicite ; - une zone
 cliquable confortable ; - un état normal, survolé, pressé et désactivé
@@ -480,6 +601,13 @@ La fiche client doit être structurée en blocs clairement séparés :
 4.  Liste des contrats associés.
 5.  Historique ou informations pertinentes déjà disponibles.
 
+Dans la fiche et les formulaires du client comme du témoin, afficher et saisir
+le **nom avant le prénom**. Conserver des champs distincts et leurs liaisons
+existantes. Le bandeau présente la référence courte, puis le nom et le prénom.
+Regrouper séparément identité/CNIB, coordonnées/localisation, témoin et photo
+du domicile. Les contrats et paiements associés restent dans leurs onglets.
+Les coordonnées et références doivent être sélectionnables et copiables.
+
 Les numéros de téléphone doivent être faciles à lire et à copier. Les
 informations du témoin doivent être visibles sans devoir ouvrir un autre
 module.
@@ -497,6 +625,19 @@ total versé.
 Les paiements associés doivent apparaître dans une section historique
 distincte.
 
+La création regroupe sélection du client et de la moto, prix contractuel,
+type, durée, somme initiale et conditions. Le composant de sélection décrit
+en 8.5 réutilise les services existants. Présenter les échéanciers fixes et
+historiques avec leurs règles respectives. Les colonnes couvrent numéro,
+date, montant prévu, montant payé, reliquat et statut. Conserver le double-clic
+ou Entrée sur un contrat pour ouvrir ses paramètres et le bouton unique
+« Remise moto » pour le parcours de remise existant.
+
+L'onglet « Plaque et récépissé » conserve trois blocs indépendants, plaque
+provisoire, récépissé et plaque définitive. Chacun comporte l'état remis et
+sa date. La barre fixe porte « Enregistrer les remises ». Les règles de date
+et de persistance restent celles du service actuel.
+
 ### 10.3. Fiche moto
 
 Afficher : - référence ; - marque et modèle ; - numéro de châssis ; -
@@ -504,6 +645,11 @@ statut ; - contrat/client associé lorsque cette relation existe déjà.
 
 Le statut doit être compréhensible par un libellé, pas uniquement par
 une couleur.
+
+Le formulaire d'enregistrement regroupe marque, modèle et châssis dans un
+bloc d'identification, puis prix de référence, date d'entrée et observation
+dans un bloc de stock. La fiche montre aussi les associations déjà présentes
+avec le client ou le contrat. Utiliser le même composant de statut que les listes.
 
 ------------------------------------------------------------------------
 
@@ -549,20 +695,42 @@ dans la logique actuelle.
 ### 12.2. Hiérarchie visuelle
 
 -   Retard : badge rouge doux et texte « En retard ».
--   Échéance proche : badge orange doux et texte explicite.
+-   Échéance proche avec badge `State.WarningLight`, texte `State.Warning`
+    et icône de vigilance. L'orange signature est réservé aux interactions.
 -   À contacter aujourd'hui : accent bleu ou ambre selon la règle d'état
     retenue.
--   Contrat soldé : ne pas afficher dans la liste des actions à
-    effectuer, conformément à la règle métier.
+-   Un rappel historique non traité reste visible après règlement selon les
+    règles actuelles. Indiquer clairement « relance close » lorsque pertinent.
+    Le traitement reste une action explicite avec confirmation. L'ouverture
+    d'un écran ne marque jamais un rappel comme traité.
 
 Ne pas transformer cet écran en système de notifications intrusives. Il
 s'agit d'une liste d'actions claire et exploitable.
 
 ### 12.3. Historique des relances
 
-Dans la fiche ou l'historique du contrat, présenter les contacts
-effectués sous forme chronologique. Distinguer visuellement une relance
-réalisée d'un rappel calculé automatiquement.
+Conserver l'historique des rappels et leurs dates planifiées. Les contacts
+effectués, lorsqu'ils sont exposés par un parcours existant, se présentent
+chronologiquement et se distinguent des rappels calculés. Cette prescription
+visuelle n'ajoute aucun module de suivi supplémentaire.
+
+### 12.4. Demandes et décisions administratives
+
+La liste commence par la référence de demande existante, puis le contrat,
+le type, le demandeur, la date et le statut. La fiche compare les valeurs
+enregistrées et proposées avec le motif. Les actions « Approuver » en vert et
+« Rejeter » en rouge restent dans une barre fixe réservée aux administrateurs.
+Le motif de rejet reste obligatoire selon les validations actuelles. Les
+utilisateurs Standard consultent et demandent les corrections autorisées.
+
+### 12.5. Connexion et récupération de compte
+
+Une carte de largeur indicative 440 à 520 px logiques contient le logo à ses
+proportions originales, le titre de l'étape, les libellés permanents et les
+champs. Conserver les parcours actuels de création des comptes, connexion,
+changement obligatoire, réinitialisation et récupération. Le contenu défile
+sur petit écran et l'action reste accessible. Préserver le masquage des
+secrets, les messages et les protections des services de sécurité.
 
 ------------------------------------------------------------------------
 
@@ -581,7 +749,7 @@ lorsque c'est pertinent.
 ### Messages de succès
 
 Exemples : - « Client enregistré avec succès. » - « Paiement de 150 000
-FCFA enregistré. » - « Sauvegarde terminée. »
+FCFA enregistré. » - « Remises enregistrées. »
 
 ### Messages d'erreur
 
@@ -652,7 +820,7 @@ chaque carte ou formulaire.
 ## 16. Accessibilité et ergonomie Windows
 
 -   Tester les résolutions courantes et la mise à l'échelle Windows à
-    100 %, 125 % et 150 %.
+    100 %, 125 %, 150 % et 200 %.
 -   Éviter les textes trop petits.
 -   Assurer un contraste suffisant.
 -   Permettre la navigation clavier avec Tab et Shift+Tab.
@@ -667,6 +835,11 @@ chaque carte ou formulaire.
 
 L'application doit rester utilisable sur un écran de bureau standard,
 sans exiger un écran haute résolution.
+
+Exprimer les dimensions de ce guide en pixels logiques à 96 DPI. Utiliser
+`AutoScaleMode.Dpi`, les conversions DPI de WinForms et les tailles préférées
+mesurées. Vérifier le passage entre deux écrans de DPI différents. Les zones
+cliquables, badges et listes de suggestions suivent la mise à l'échelle.
 
 ------------------------------------------------------------------------
 
@@ -699,8 +872,7 @@ maintenable.
 -   Éviter les animations lourdes et les effets de transparence coûteux.
 -   Ne pas recharger inutilement toutes les données après chaque
     interaction.
--   Garder l'interface réactive pendant les opérations de sauvegarde ou
-    d'export.
+-   Garder l'interface réactive pendant toute opération longue déjà disponible.
 -   Afficher un indicateur de progression uniquement lorsqu'une
     opération dure suffisamment longtemps pour le justifier.
 
@@ -764,10 +936,12 @@ Procéder par étapes :
 
 ### Étape 3 --- Écrans prioritaires
 
-Refondre dans cet ordre : 1. Fenêtre principale et navigation. 2.
-Tableau de bord. 3. Rappels / Relances. 4. Liste et fiche client. 5.
-Contrats. 6. Paiements. 7. Motos / Stock. 8. Documents. 9. Sauvegardes
-et paramètres.
+Lors d'une prochaine tâche d'implémentation, traiter les composants partagés,
+puis les clients et témoins, les contrats, paiements, rappels, motos, remises,
+demandes et accès aux comptes. Préserver le tableau de bord approuvé.
+Les anciennes références à des modules autonomes Documents, Dépenses,
+Sauvegardes ou Paramètres ne constituent aucune demande de réactivation.
+Respecter la navigation réelle et les services accessibles depuis ses écrans.
 
 ### Étape 4 --- Finition
 
@@ -776,7 +950,7 @@ et paramètres.
 -   Survols, focus et micro-interactions.
 -   Mise à l'échelle DPI.
 -   Cohérence des tableaux et formulaires.
--   Vérification des impressions.
+-   Vérification des états et actions déjà disponibles.
 
 ### Étape 5 --- Validation
 
@@ -822,7 +996,7 @@ suivants sont respectés :
 ### Compatibilité
 
 -   [ ] L'application reste utilisable à 100 %, 125 % et 150 % de mise à
-    l'échelle.
+    l'échelle, ainsi qu'à 200 %.
 -   [ ] La fenêtre est redimensionnable sans chevauchement majeur.
 -   [ ] La navigation clavier est correcte.
 -   [ ] Les performances restent fluides sur le PC cible.
@@ -832,15 +1006,42 @@ suivants sont respectés :
 -   [ ] Aucun calcul métier n'a été modifié.
 -   [ ] Aucun statut métier n'a été modifié.
 -   [ ] Aucun champ ou historique nécessaire n'a été supprimé.
--   [ ] Les opérations de création, modification, paiement, annulation
-    et sauvegarde fonctionnent toujours.
+-   [ ] Les opérations existantes de création, modification, paiement,
+    remise, annulation et traitement des rappels conservent leur comportement.
 -   [ ] Les tests métier existants passent toujours.
 
 ------------------------------------------------------------------------
 
 ## 21. Instruction finale à l'assistant de développement
 
-Tu interviens maintenant comme **Senior UI/UX Designer spécialisé dans
+### Portée de la révision documentaire
+
+La présente livraison met uniquement à jour ce guide. L'implémentation des
+variantes de boutons, de la recherche et du centre de notifications appartient
+à des tâches ultérieures. Aucune migration, modification des règles métier,
+activation de module ou évolution du code applicatif n'est autorisée par
+la seule révision de cette spécification.
+
+### Grille mesurable pour une prochaine validation visuelle
+
+| Contrôle | Critère vérifiable |
+|---|---|
+| Écrans et DPI | Chaque écran majeur à 1366×768 et 1920×1080, pour 100 %, 125 %, 150 % et 200 %, avec défilement si nécessaire |
+| En-têtes et actions | Aucun titre, champ ou bouton superposé ou coupé ; action principale accessible sans défiler le formulaire |
+| Mise en page | Grandes pages intégrées ou maximisées ; colonnes réorganisées au seuil de 300 px logiques ; listes occupant la largeur utile |
+| Boutons | Variantes partagées conformes à 9.3 ; hauteur minimale 40 px et cible principale 44 px ; focus visible au clavier |
+| Tables | Référence en première colonne applicable ; lignes de 44 à 52 px minimum selon le contenu ; texte long à la ligne si requis |
+| Finance | Valeurs maximales supportées par le domaine entièrement lisibles, séparateurs français et FCFA ; aucune ellipse sur un montant |
+| Contraste | 4,5:1 pour texte courant ; 3:1 pour grands textes et repères, y compris au survol et à l'appui |
+| Sélection d'entité | Suggestions sous le champ ; choix souris et clavier ; sélection isolée dans son champ ; aucun bouton de recherche dessous |
+| Formulaires | Nom avant prénom pour client et témoin ; valeurs conservées après erreur ; Tab et Shift+Tab couvrent toutes les actions |
+| États | Chargement, vide, aucun résultat, erreur, sélection, survol, focus et désactivation vérifiés |
+| Périmètre | KPI, graphiques, règles, autorisations, schéma et audit préservés ; centre de notifications identifié comme évolution à livrer |
+| Preuve visuelle | Inspection réelle Windows avec captures représentatives et écarts consignés ; une compilation seule ne valide pas le rendu |
+
+### Consignes pour les futures tâches autorisées
+
+Tu interviens, lors d'une tâche d'implémentation autorisée, comme **Senior UI/UX Designer spécialisé dans
 les logiciels Desktop de gestion financière et comme développeur
 WinForms expérimenté**.
 
